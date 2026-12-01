@@ -32,7 +32,7 @@ IQ-TREE / RAxML / MCMCTree / LSD2 / r8s / jplace / phyloxml / NHX / Nextstrain �
 
 | 事实 | 后果 |
 |---|---|
-| `NAMESPACE` 是**手写**维护的；装的是 roxygen2 8.1.0 而 `DESCRIPTION` 声明 7.3.2 | **不要跑 `roxygenise()`**，会整片重写 NAMESPACE。改了 roxygen 注释就手改对应的 `man/*.Rd`，新增 `#' @export` 要手加一行到 NAMESPACE |
+| `NAMESPACE` **不手写**，由 `roxygenise()` 生成；装的是 roxygen2 8.1.0 而 `DESCRIPTION` 声明 7.3.2 | 改了 roxygen 注释、新增 `#' @export` 或新参数后**必须跑 `roxygenise()`**，同步 `NAMESPACE` 与 `man/*.Rd`；手工编辑 `NAMESPACE` 会被下次生成覆盖，别做 |
 | 开发在 `devel`；`origin` = YuLab-SMU/treeio，Bioconductor 是 upstream | 别往 master 提交 |
 | `codemeta.json` 在 `.Rbuildignore` 里，不进 tarball | 改了元数据要 `make codemetar` 重新生成 |
 | 改版本要同步 4 处 | `DESCRIPTION` → `NEWS.md` 小节 → 渲染 README（`make readme`）→ `make codemetar` |

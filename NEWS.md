@@ -1,3 +1,8 @@
+# treeio 1.39.1
+
++ `as.phylo()` on a `ggtree` object now restores the original `hclust` heights: `bl_scale` in `@meta` (mirrored on `p$data`) records the branch.length convention and `as.phylo.tbl_df()` halves hclust-derived edge lengths (2026-12-01, Tue)
++ `as.phylo.ggtree()` passes the `bl_scale` contract on to `as.phylo()`, so both the plot object and `p$data` paths are translated (2026-12-01, Tue)
+
 # treeio 1.38.0
 
 + Bioconductor RELEASE_3_24 (2026-11-25, Wed)

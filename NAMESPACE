@@ -102,73 +102,93 @@ export(write.tree)
 exportClasses(jplace)
 import(tidytree)
 importClassesFrom(tidytree,treedata)
-importFrom(ape,.compressTipLabel)
-importFrom(ape,.uncompressTipLabel)
-importFrom(ape,Nnode)
-importFrom(ape,Ntip)
-importFrom(ape,as.AAbin.character)
-importFrom(ape,as.DNAbin)
-importFrom(ape,as.DNAbin.character)
-importFrom(ape,as.phylo)
-importFrom(ape,branching.times)
-importFrom(ape,checkLabel)
-importFrom(ape,is.rooted)
-importFrom(ape,is.ultrametric)
-importFrom(ape,read.FASTA)
-importFrom(ape,read.nexus)
-importFrom(ape,read.tree)
-importFrom(ape,reorder.phylo)
-importFrom(ape,root)
-importFrom(ape,rtree)
-importFrom(ape,trans)
-importFrom(ape,write.nexus)
-importFrom(ape,write.tree)
-importFrom(dplyr,filter)
-importFrom(dplyr,full_join)
-importFrom(dplyr,group_by)
-importFrom(dplyr,inner_join)
-importFrom(dplyr,mutate)
-importFrom(dplyr,mutate_if)
-importFrom(dplyr,n)
-importFrom(dplyr,rename)
-importFrom(dplyr,select)
-importFrom(dplyr,summarize)
-importFrom(jsonlite,fromJSON)
-importFrom(jsonlite,toJSON)
-importFrom(magrittr,"%<>%")
-importFrom(magrittr,"%>%")
-importFrom(methods,"slot<-")
-importFrom(methods,.hasSlot)
-importFrom(methods,is)
-importFrom(methods,missingArg)
-importFrom(methods,new)
-importFrom(methods,setGeneric)
-importFrom(methods,slot)
+importFrom(ape,
+  .compressTipLabel,
+  .uncompressTipLabel,
+  Nnode,
+  Ntip,
+  as.AAbin.character,
+  as.DNAbin,
+  as.DNAbin.character,
+  as.phylo,
+  branching.times,
+  checkLabel,
+  is.rooted,
+  is.ultrametric,
+  read.FASTA,
+  read.nexus,
+  read.tree,
+  reorder.phylo,
+  root,
+  rtree,
+  trans,
+  write.nexus,
+  write.tree
+)
+importFrom(dplyr,
+  filter,
+  full_join,
+  group_by,
+  inner_join,
+  mutate,
+  mutate_if,
+  n,
+  rename,
+  select,
+  summarize
+)
+importFrom(jsonlite,
+  fromJSON,
+  toJSON
+)
+importFrom(magrittr,
+  "%<>%",
+  "%>%"
+)
+importFrom(methods,
+  "slot<-",
+  .hasSlot,
+  is,
+  missingArg,
+  new,
+  setGeneric,
+  slot
+)
 importFrom(parallel,mclapply)
-importFrom(rlang,.data)
-importFrom(rlang,check_installed)
-importFrom(rlang,enexpr)
-importFrom(rlang,quo_name)
-importFrom(stats,as.dist)
-importFrom(stats,hclust)
-importFrom(stats,setNames)
-importFrom(tibble,as_tibble)
-importFrom(tibble,tibble)
-importFrom(tidytree,MRCA)
-importFrom(tidytree,ancestor)
-importFrom(tidytree,as.phylo)
-importFrom(tidytree,as.treedata)
-importFrom(tidytree,child)
-importFrom(tidytree,drop.tip)
-importFrom(tidytree,get.data)
-importFrom(tidytree,get.fields)
-importFrom(tidytree,get_tree_data)
-importFrom(tidytree,isTip)
-importFrom(tidytree,nodeid)
-importFrom(tidytree,nodelab)
-importFrom(tidytree,offspring)
-importFrom(tidytree,parent)
-importFrom(tidytree,rootnode)
-importFrom(tidytree,treedata)
-importFrom(yulab.utils,use_perl)
-importFrom(yulab.utils,yulab_msg)
+importFrom(rlang,
+  .data,
+  check_installed,
+  enexpr,
+  quo_name
+)
+importFrom(stats,
+  as.dist,
+  hclust,
+  setNames
+)
+importFrom(tibble,
+  as_tibble,
+  tibble
+)
+importFrom(tidytree,
+  MRCA,
+  ancestor,
+  as.phylo,
+  as.treedata,
+  child,
+  drop.tip,
+  get.data,
+  get.fields,
+  get_tree_data,
+  isTip,
+  nodeid,
+  nodelab,
+  offspring,
+  parent,
+  rootnode,
+  treedata
+)
+importFrom(yulab.utils,
+  use_perl,
+  yulab_msg
+)

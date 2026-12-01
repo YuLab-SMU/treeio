@@ -8,6 +8,11 @@ ape::as.phylo
 ##' @importFrom dplyr mutate_if
 ##' @export
 as.phylo.tbl_df <- function(x, branch.length, label, ...) {
+    ## Read before data.frame(x), which drops custom attributes.
+    ## "hclust_height" means branch.length holds full height differences;
+    ## ape::as.hclust.phylo() expects half edge lengths
+    ## (height = 2 * branching.times).
+    bl_scale <- attr(x, "bl_scale")
     x <- data.frame(x) %>% mutate_if(is.factor, as.character)
     branch.length <- rlang::enquo(branch.length)
     label <- rlang::enquo(label)
@@ -65,6 +70,11 @@ as.phylo.tbl_df <- function(x, branch.length, label, ...) {
             root.edge <- NULL
         }
         edge.length <- edge.length[indx]
+    }
+
+    if (identical(bl_scale, "hclust_height") && !is.null(edge.length)) {
+        edge.length <- edge.length / 2
+        if (!is.null(root.edge)) root.edge <- root.edge / 2
     }
 
     if (!is.null(labels)){
@@ -137,6 +147,13 @@ as.phylo.pvclust <- function(x, ...) {
 as.phylo.ggtree <- function(x, ...) {
     d <- as_tibble(x$data)
     class(d) <- c("tbl_tree", "tbl_df", "tbl", "data.frame")
+    ## @meta is the formal contract; attr(x$data, ...) is a mirror for callers
+    ## that only hold the fortify()d data. Both as.phylo.tbl_tree() (tidytree)
+    ## and as.phylo.tbl_df() (treeio) read bl_scale to translate the
+    ## branch.length convention.
+    bl <- attr(x, "meta")$bl_scale
+    if (is.null(bl)) bl <- attr(x$data, "bl_scale")
+    if (!is.null(bl)) attr(d, "bl_scale") <- bl
     as.phylo(d)
 }
 
