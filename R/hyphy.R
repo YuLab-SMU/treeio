@@ -10,53 +10,14 @@
 ##' read.hyphy.seq(ancseq)
 ##' @author Guangchuang Yu
 read.hyphy.seq <- function(file) {
-    anc <- scan(file, what="", sep="\n", quiet=TRUE)
-    end <- grep("END;", anc, ignore.case=TRUE)
-
-    seq.start <- grep("MATRIX", anc, ignore.case=TRUE)
-    seq.end   <- end[end > seq.start][1]
-    seq       <- anc[(seq.start+1):(seq.end-1)]
-    seq       <- seq[seq != ";"]
-    seq       <- gsub("^\\s+", "", seq)
-    seq       <- gsub(";", "", seq)
-    seq       <- seq[seq != ""]
-
-    ## some files may only contains sequences
-    ## (should have TAXALABELS block that contains seq names).
-    ## some may contains sequence name like phylip format in
-    ## MATRIX block (no need to have TAXALABELS block).
-    ##
-    ## extract sequence name if available
-    if (all(grepl("\\s+", seq))) {
-        ## if contains blank space, may contains seq name
-        sn <- gsub("(\\w*)\\s.*", "\\1", seq)
-    }
-
-    seq <- gsub("\\w*\\s+", "", seq)
-
-    label.start <- grep("TAXLABELS", anc, ignore.case = TRUE)
-    if (length(label.start) == 0) {
-        if (all(sn == "")) {
-            stop("taxa labels is not available...")
-        }
-        label <- sn
+    x <- seqmagick::nexus_read(file)
+    if (methods::is(x, "AAStringSet")) {
+        res <- seqmagick::as.aabin(x)
     } else {
-        label.end   <- end[end > label.start][1]
-        label       <- anc[(label.start+1):(label.end-1)]
-
-        label <- sub("^\t+", "", label)
-        label <- sub("^\\s+", "", label)
-        label <- sub("\\s*;*$", "", label)
-        label <- label[label != ""]
-        label <- unlist(strsplit(label, split="\\s+"))
-        label <- gsub("'|\"", "", label)
+        res <- seqmagick::as.dnabin(x)
     }
-
-    names(seq) <- label
-    res <- string2DNAbin(seq)
-
-    attr(res, "seq_type") <- get_seqtype(seq[1])
-    return(res)
+    attr(res, "seq_type") <- get_seqtype(as.character(x)[1])
+    res
 }
 
 ##' read HYPHY output

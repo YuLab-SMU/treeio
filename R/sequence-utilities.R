@@ -31,71 +31,12 @@ string2DNAbin <- function(seqs) {
 read.fasta <- function(fasta, type = "auto") {
     type <- match.arg(type, c("auto", "NT", "AA"))
 
-    if (type == "auto") type <- guess_fasta_type(fasta)
-
-    if (type == "NT") {
-        class <- "DNAbin"
-    } else {
-        class <- "AAbin"
+    mapped_type <- switch(type, auto = "auto", NT = "DNA", AA = "AA")
+    x <- seqmagick::fa_read(fasta, type = mapped_type)
+    if (methods::is(x, "AAStringSet")) {
+        return(seqmagick::as.aabin(x))
     }
-
-    x <- Biostrings::readBStringSet(fasta)
-
-    structure(lapply(x, .BStringSet2bin, class = class),
-              class = class)
-}
-
-##' @importFrom ape as.DNAbin.character
-##' @importFrom ape as.AAbin.character
-.BStringSet2bin <- function(x, class = "DNAbin") {
-    chars <- strsplit(tolower(as.character(x)), "")[[1]]
-    if (class == "DNAbin") {
-        res <- as.DNAbin.character(chars)
-    } else {
-        res <- as.AAbin.character(chars)
-    }
-    return(res)
-}
-
-#guess_fasta_type <- function(fasta) {
-#    ## read second line, the sequence line and convert it to character vector
-#    a <- strsplit(toupper(readLines(fasta, n=2)[2]), split="")[[1]]
-#    freq <- mean(a %in% c('A', 'C', 'G', 'T', 'X', 'N', '-') )
-#    if (freq > 0.9) {
-#        return('NT')
-#    }
-#    return('AA')
-#}
-
-guess_fasta_type <- function(fasta) {
-    seqstr <- readLines(fasta, n=3)
-    if (length(seqstr)==2 || grepl("^>", seqstr[[3]])){
-        # >seq1
-        # AGCGTACGTGACGTAGCGTAGC
-        # >seq2
-        a <- seqstr[2]
-    }else{
-        # >seq1
-        # ---------
-        # AGCG----C
-        # ---------
-        # >seq2
-        seqstr <- readLines(fasta, n=20)
-        seqind <- grep("^>", seqstr)
-        if (length(seqind)==1){
-            a <- paste0(seqstr[-1], collapse="")
-        }else{
-            inds <- seqind[1] + 1
-            inde <- seqind[2] - 1
-            a <- paste0(seqstr[inds:inde], collapse="")
-        }
-    }
-    a <- strsplit(toupper(a), split="")[[1]]
-    freq <- mean(a %in% c('A', 'C', 'G', 'T', 'X', 'N', '-'))
-    # -------KKKKKKK------KKKK----------
-    freq2 <- mean(a %in% c("A", "C", "G", "T", "N"))
-    if (freq > 0.9 && freq2 > 0) {
-        return('NT')
-    }
-    return('AA')
+    ## DNAStringSet (or RNAStringSet, for which as.dnabin warns and
+    ## converts U to T) both map to an ape DNAbin.
+    seqmagick::as.dnabin(x)
 }

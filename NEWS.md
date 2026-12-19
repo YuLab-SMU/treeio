@@ -1,3 +1,11 @@
+# treeio 1.39.1.001
+
++ `read.fasta()` and `read.phylip.seq()` now delegate sequence parsing to `seqmagick` and convert the result to `ape` `DNAbin`/`AAbin` with `seqmagick::as.dnabin()` / `as.aabin()`; return classes and function signatures are unchanged (2026-12-19, Sat)
++ `read.hyphy.seq()` now parses HyPhy NEXUS sequence matrices via `seqmagick::nexus_read()` and converts them to `DNAbin`/`AAbin`, keeping its original return contract (2026-12-19, Sat)
++ `seqmagick (>= 0.2.0)` is now an `Imports` dependency instead of `Suggests`, removing the duplicated sequence parsers and the runtime fallback (2026-12-19, Sat)
++ sequence readers now share `seqmagick`'s support for compressed files, interleaved PHYLIP files and IUPAC sequence type detection (2026-12-19, Sat)
++ added regression tests for the `seqmagick` bridge (2026-12-19, Sat)
+
 # treeio 1.39.1
 
 + `as.phylo()` on a `ggtree` object now restores the original `hclust` heights: `bl_scale` in `@meta` (mirrored on `p$data`) records the branch.length convention and `as.phylo.tbl_df()` halves hclust-derived edge lengths (2026-12-01, Tue)

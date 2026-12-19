@@ -33,28 +33,14 @@ read.phylip <- function(file) {
 ##' @author Guangchuang Yu
 ##' @references \url{http://evolution.genetics.washington.edu/phylip/doc/sequence.html}
 read.phylip.seq <- function(file) {
-    phylip <- readLines(file)
-
-    phylipInfo <- strsplit(phylip[1], split="\\s") %>% unlist
-    nseq <- phylipInfo[1]
-    seqLen <- phylipInfo[2]
-
-    if (nchar(sub('.+\\s+', "", phylip[2])) != phylipInfo[2]) {
-        stop("only sequential format is supported...")
+    x <- seqmagick::phy_read(file)
+    if (methods::is(x, "AAStringSet")) {
+        out <- seqmagick::as.aabin(x)
+    } else {
+        out <- seqmagick::as.dnabin(x)
     }
-    seqlines <- phylip[1+(1:phylipInfo[1])]
-    seq_with_name <- lapply(seqlines, function(x) unlist(strsplit(x, "\\s+")))
-    seqs <- vapply(seq_with_name, function(x) x[2], character(1))
-    names(seqs) <- vapply(seq_with_name, function(x) x[1], character(1))
-
-    if (any(nchar(seqs) != seqLen)) {
-        stop(paste("sequence length not consistent...\n->",
-                   paste0(nchar(seqs), collapse=" ")))
-    }
-
-    res <- string2DNAbin(seqs)
-    attr(res, "seq_type") <- get_seqtype(seqs[1])
-    return(res)
+    attr(out, "seq_type") <- get_seqtype(as.character(x)[1])
+    out
 }
 
 
