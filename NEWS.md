@@ -1,5 +1,7 @@
-# treeio 1.39.1.001
+# treeio 1.39.1.002
 
++ `read_enewick()` and `write_enewick()` read and write extended Newick networks, preserving hybrid nodes, edge lengths and `[&gamma=...]` edge annotations (2026-12-19, Sat)
++ `as.tidynetwork()` converts `ape::evonet` and `phangorn::networx` objects, and `as.evonet()`/`as.networx()` convert `tidynetwork` back (2026-12-19, Sat)
 + `read.fasta()` and `read.phylip.seq()` now delegate sequence parsing to `seqmagick` and convert the result to `ape` `DNAbin`/`AAbin` with `seqmagick::as.dnabin()` / `as.aabin()`; return classes and function signatures are unchanged (2026-12-19, Sat)
 + `read.hyphy.seq()` now parses HyPhy NEXUS sequence matrices via `seqmagick::nexus_read()` and converts them to `DNAbin`/`AAbin`, keeping its original return contract (2026-12-19, Sat)
 + `seqmagick (>= 0.2.0)` is now an `Imports` dependency instead of `Suggests`, removing the duplicated sequence parsers and the runtime fallback (2026-12-19, Sat)
