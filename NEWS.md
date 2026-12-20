@@ -1,4 +1,5 @@
-# treeio 1.39.1.004
+# treeio 1.39.1.005
++ `mutation_states()` reconstructs the allele at every variable site for every tip from the `branch_attrs` mutations of a Nextstrain JSON tree (2026-12-20, Sun)
 + `write.microreact()` exports a treedata object as Newick + a Microreact metadata table (ID, Latitude/Longitude and Year/Month/Day), and `read.microreact()` reads the pair back into a treedata object (2026-12-20, Sun)
 + `write.nextstrain.json()` generates `meta$colorings` from the node metadata when the Auspice metadata block has none (2026-12-20, Sun)
 + `read.treetime.mugration()` reads TreeTime mugration output (annotated_tree.nexus, GTR.txt and optional confidence.csv) into a treedata object with node states, `prob_<state>` marginal probability columns and the mugration alphabet in `@info$mugration` (2026-12-20, Sun)
