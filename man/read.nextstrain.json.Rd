@@ -4,10 +4,16 @@
 \alias{read.nextstrain.json}
 \title{read.nextstrain.json}
 \usage{
-read.nextstrain.json(x)
+read.nextstrain.json(x, branch.length = c("div", "num_date"))
 }
 \arguments{
 \item{x}{the json tree file of auspice from nextstrain.}
+
+\item{branch.length}{the node attribute used to derive branch lengths.
+"div" (default) uses the divergence (number of mutations) and reproduces
+the branching distances; "num_date" uses the decimal sampling year and
+gives a time-scaled tree. If the requested attribute is absent, the other
+one is used when it is available.}
 }
 \value{
 treedata object
@@ -19,6 +25,7 @@ read.nextstrain.json
 file1 <- system.file("extdata/nextstrain.json", "minimal_v2.json", package="treeio") 
 tr <- read.nextstrain.json(file1)
 tr
+tr_time <- read.nextstrain.json(file1, branch.length = "num_date")
 }
 \author{
 Shuangbin Xu

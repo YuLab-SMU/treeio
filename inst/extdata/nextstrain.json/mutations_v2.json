@@ -1,0 +1,38 @@
+{
+  "version": "v2",
+  "meta": {
+    "title": "mutations test",
+    "colorings": [
+      {"key": "country", "title": "Country", "type": "categorical"}
+    ]
+  },
+  "tree": {
+    "name": "root",
+    "node_attrs": {"div": {"value": 0}, "num_date": {"value": 2020}, "country": {"value": "A"}},
+    "branch_attrs": {"mutations": []},
+    "children": [
+      {
+        "name": "t1",
+        "node_attrs": {"div": {"value": 2}, "num_date": {"value": 2020.1}, "country": {"value": "A"}},
+        "branch_attrs": {"mutations": {"HA": ["A1G"], "MP": ["C2T"]}}
+      },
+      {
+        "name": "inter",
+        "node_attrs": {"div": {"value": 1}, "num_date": {"value": 2020.05}, "country": {"value": "B"}},
+        "branch_attrs": {"mutations": {"HA": ["G3A"]}},
+        "children": [
+          {
+            "name": "t2",
+            "node_attrs": {"div": {"value": 3}, "num_date": {"value": 2020.2}, "country": {"value": "B"}},
+            "branch_attrs": {"mutations": {"HA": ["T4C"]}}
+          },
+          {
+            "name": "t3",
+            "node_attrs": {"div": {"value": 2}, "num_date": {"value": 2020.15}, "country": {"value": "A"}},
+            "branch_attrs": {"mutations": {"HA": ["A5G"]}}
+          }
+        ]
+      }
+    ]
+  }
+}

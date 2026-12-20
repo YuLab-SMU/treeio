@@ -9,10 +9,10 @@ state and is being actively
 developed.](http://www.repostatus.org/badges/latest/active.svg)](http://www.repostatus.org/#active)
 [![platform](http://www.bioconductor.org/shields/availability/devel/treeio.svg)](https://www.bioconductor.org/packages/devel/bioc/html/treeio.html#archives)
 [![codecov](https://codecov.io/gh/YuLab-SMU/treeio/branch/master/graph/badge.svg)](https://codecov.io/gh/YuLab-SMU/treeio)
-[![](https://img.shields.io/badge/release%20version-1.36.1-green.svg)](https://www.bioconductor.org/packages/treeio)
-[![](https://img.shields.io/badge/devel%20version-1.37.1-green.svg)](https://github.com/YuLab-SMU/treeio)
-[![](https://img.shields.io/badge/download-1381795/total-blue.svg)](https://bioconductor.org/packages/stats/bioc/treeio)
-[![](https://img.shields.io/badge/download-30519/month-blue.svg)](https://bioconductor.org/packages/stats/bioc/treeio)
+[![](https://img.shields.io/badge/release%20version-1.38.0-green.svg)](https://www.bioconductor.org/packages/treeio)
+[![](https://img.shields.io/badge/devel%20version-1.39.1.003-green.svg)](https://github.com/YuLab-SMU/treeio)
+[![](https://img.shields.io/badge/download-1486313/total-blue.svg)](https://bioconductor.org/packages/stats/bioc/treeio)
+[![](https://img.shields.io/badge/download-31524/month-blue.svg)](https://bioconductor.org/packages/stats/bioc/treeio)
 [![download](http://www.bioconductor.org/shields/downloads/release/treeio.svg)](https://bioconductor.org/packages/stats/bioc/treeio)
 
 ‘treeio’ is an R package to make it easier to import and store

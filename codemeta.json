@@ -7,13 +7,13 @@
   "codeRepository": "https://github.com/YuLab-SMU/treeio",
   "issueTracker": "https://github.com/YuLab-SMU/treeio/issues",
   "license": "https://spdx.org/licenses/Artistic-2.0",
-  "version": "1.37.1",
+  "version": "1.39.1.3",
   "programmingLanguage": {
     "@type": "ComputerLanguage",
     "name": "R",
     "url": "https://r-project.org"
   },
-  "runtimePlatform": "R version 4.6.1 (2026-06-24)",
+  "runtimePlatform": "R version 4.6.2 (2026-10-29)",
   "provider": {
     "@id": "https://www.bioconductor.org",
     "@type": "Organization",
@@ -339,10 +339,23 @@
     },
     "8": {
       "@type": "SoftwareApplication",
+      "identifier": "seqmagick",
+      "name": "seqmagick",
+      "version": ">= 0.2.0",
+      "provider": {
+        "@id": "https://cran.r-project.org",
+        "@type": "Organization",
+        "name": "Comprehensive R Archive Network (CRAN)",
+        "url": "https://cran.r-project.org"
+      },
+      "sameAs": "https://CRAN.R-project.org/package=seqmagick"
+    },
+    "9": {
+      "@type": "SoftwareApplication",
       "identifier": "stats",
       "name": "stats"
     },
-    "9": {
+    "10": {
       "@type": "SoftwareApplication",
       "identifier": "tibble",
       "name": "tibble",
@@ -354,7 +367,7 @@
       },
       "sameAs": "https://CRAN.R-project.org/package=tibble"
     },
-    "10": {
+    "11": {
       "@type": "SoftwareApplication",
       "identifier": "tidytree",
       "name": "tidytree",
@@ -367,12 +380,12 @@
       },
       "sameAs": "https://CRAN.R-project.org/package=tidytree"
     },
-    "11": {
+    "12": {
       "@type": "SoftwareApplication",
       "identifier": "utils",
       "name": "utils"
     },
-    "12": {
+    "13": {
       "@type": "SoftwareApplication",
       "identifier": "yulab.utils",
       "name": "yulab.utils",
@@ -387,7 +400,7 @@
     },
     "SystemRequirements": null
   },
-  "fileSize": "3713.424KB",
+  "fileSize": "3769.993KB",
   "citation": [
     {
       "@type": "Book",

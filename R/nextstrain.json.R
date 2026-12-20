@@ -1,5 +1,10 @@
 #' @title read.nextstrain.json
 #' @param x the json tree file of auspice from nextstrain.
+#' @param branch.length the node attribute used to derive branch lengths.
+#'   "div" (default) uses the divergence (number of mutations) and reproduces
+#'   the branching distances; "num_date" uses the decimal sampling year and
+#'   gives a time-scaled tree. If the requested attribute is absent, the other
+#'   one is used when it is available.
 #' @return treedata object
 #' @export
 #' @author Shuangbin Xu
@@ -7,21 +12,40 @@
 #' file1 <- system.file("extdata/nextstrain.json", "minimal_v2.json", package="treeio") 
 #' tr <- read.nextstrain.json(file1)
 #' tr
-read.nextstrain.json <- function(x){
-    x <- jsonlite::read_json(x)
-    if (all(c('meta', 'tree') %in% names(x))){
-        dt <- parser_children(x$tree)
+#' tr_time <- read.nextstrain.json(file1, branch.length = "num_date")
+read.nextstrain.json <- function(x, branch.length = c("div", "num_date")) {
+    branch.length <- match.arg(branch.length)
+    js <- jsonlite::read_json(x)
+    if (is.list(js) && all(c('meta', 'tree') %in% names(js))){
+        meta <- js$meta
+        tree <- js$tree
+        version <- js$version
     }else{
-        dt <- parser_children(x)
+        meta <- NULL
+        tree <- js
+        version <- NULL
     }
-    if ('branch.length' %in% colnames(dt)){
-        rmclnm <- c("parentID", "NodeID", "branch.length")
-        edgedf <- dt[, rmclnm]
-    }else{
-        rmclnm <- c("parentID", "NodeID")
-        edgedf <- dt[, rmclnm]
+    dt <- parser_children(tree)
+
+    if (!branch.length %in% colnames(dt)) {
+        alternative <- setdiff(c("div", "num_date"), branch.length)
+        alternative <- alternative[alternative %in% colnames(dt)]
+        if (length(alternative)) {
+            branch.length <- alternative[1]
+        } else {
+            stop("the JSON tree has neither a `div` nor a `num_date` node attribute")
+        }
     }
+
+    metric <- as.numeric(dt[[branch.length]])
+    parent.index <- match(dt$parentID, dt$NodeID)
+    dt$branch.length <- metric - metric[parent.index]
+    dt$branch.length[dt$NodeID == dt$parentID] <- 0
+
+    rmclnm <- c("parentID", "NodeID", "branch.length")
+    edgedf <- dt[, rmclnm]
     dd <- as.phylo(edgedf, "branch.length")
+
     dt$label <- as.character(dt$NodeID)
     dt <- dt[, !colnames(dt) %in% rmclnm, drop=FALSE]
     dd <- dd |> tidytree::as_tibble() |> dplyr::full_join(dt, by='label')
@@ -29,33 +53,51 @@ read.nextstrain.json <- function(x){
         dd$label <- dd$name
         dd$name <- NULL
     }
+
+    ## branch_attrs is only meaningful when at least one node has some;
+    ## dropping it otherwise keeps the metadata table of plain trees unchanged
+    if ("branch_attrs" %in% colnames(dd)) {
+        empty <- vapply(dd$branch_attrs, function(z) is.null(z) || length(z) == 0, logical(1))
+        if (all(empty)) {
+            dd$branch_attrs <- NULL
+        }
+    }
+
     tr <- dd |> as.treedata()
+    if (!is.null(meta)) {
+        tr@info$meta <- meta
+    }
+    if (!is.null(version)) {
+        tr@info$version <- version
+    }
     return(tr)
 }
 
-parser_children <- function(x, id=list2env(list(id = 0L)), parent = 1){
-    id[["id"]] <- id[["id"]] + 1L
-    id[["data"]][[id[["id"]]]] <- extract_node_attrs(x, id=id[["id"]], isTip=FALSE, parent=parent)
-    if ('div' %in% colnames(id[['data']][[id[['id']]]])){
-        parent.index <- id[['data']][[id[['id']]]][['parentID']]
-        id[['data']][[id[['id']]]][['branch.length']] <- as.numeric(id[['data']][[id[['id']]]][['div']]) - 
-            as.numeric(id[['data']][[parent.index]][['div']])
+parser_children <- function(x) {
+    id <- new.env(parent = emptyenv())
+    id$id <- 0L
+    id$data <- list()
+
+    walk <- function(node, parent) {
+        id$id <- id$id + 1L
+        nid <- id$id
+        kids <- node$children
+        is_tip <- is.null(kids) || length(kids) == 0
+        id$data[[nid]] <- extract_node_attrs(node, id = nid, isTip = is_tip, parent = parent)
+        if (!is_tip) {
+            for (child in kids) {
+                walk(child, nid)
+            }
+        }
     }
-    if ('children' %in% names(x)){
-        lapply(x$children, 
-               parser_children, 
-               id = id,
-               parent = ifelse(id[['id']]>=2, id[["data"]][[id[["id"]]-1L]][["NodeID"]], 1)
-        )
-    }else{
-        id[["data"]][[id[["id"]]]][["isTip"]] <- TRUE
-    }
+    walk(x, 1L)
+
     ## the attributes of a node are unlisted, a node with a character
     ## attribute turns all of its numeric attributes into characters and
     ## bind_rows() refuses to combine the two, #126
-    dat <- lapply(as.list(id[["data"]]), function(d){
+    dat <- lapply(id$data, function(d){
         dplyr::mutate_if(d, check_num, as.numeric)
-    }) %>% dplyr::bind_rows()
+    }) |> dplyr::bind_rows()
     return(dat)
 }
 
@@ -69,7 +111,10 @@ extract_node_attrs <- function(x, id, isTip, parent){
     }else if('attr' %in% names(x)){
         res <- build_node_attrs(x[['attr']])
     }else{
-        res <- data.frame()
+        res <- tibble::tibble()
+    }
+    if (nrow(res) == 0) {
+        res <- tibble::tibble(.dummy = NA)
     }
     if ('name' %in% names(x)){
         res$name <- x[['name']]
@@ -79,14 +124,165 @@ extract_node_attrs <- function(x, id, isTip, parent){
     res$parentID <- parent
     res$NodeID <- id
     res$isTip <- isTip
+    res$branch_attrs <- list(clean_branch_attrs(x[['branch_attrs']]))
+    if ('.dummy' %in% colnames(res)) {
+        res$.dummy <- NULL
+    }
     return(res)
 }
 
 build_node_attrs <- function(x){
+    if (length(x) == 0) {
+        return(tibble::tibble())
+    }
     x <- unlist(x)
+    if (length(x) == 0) {
+        return(tibble::tibble())
+    }
     index <- grepl('\\.value$', names(x))
     names(x)[index] <- gsub('\\.value$', '', names(x)[index])
-    x <- tibble::as_tibble(t(x))
-    return(x)
+    tibble::as_tibble(as.list(x))
 }
 
+clean_branch_attrs <- function(ba) {
+    if (is.null(ba) || length(ba) == 0) {
+        return(NULL)
+    }
+    if (is.list(ba$mutations)) {
+        ba$mutations <- lapply(ba$mutations, function(z) as.character(unlist(z)))
+        ba$mutations <- ba$mutations[vapply(ba$mutations, length, integer(1)) > 0]
+        if (length(ba$mutations) == 0) {
+            ba$mutations <- NULL
+        }
+    }
+    if (length(ba) == 0) {
+        return(NULL)
+    }
+    ba
+}
+
+
+#' @title write.nextstrain.json
+#' @param x a treedata object, or a phylo object.
+#' @param file output file name. If "" the JSON string is returned.
+#' @param meta optional list of Auspice metadata. Defaults to the metadata
+#'   read from a Nextstrain JSON file (x@info$meta), or a minimal metadata
+#'   block when none is available.
+#' @return invisibly the output file name, or the JSON string when file = "".
+#' @export
+#' @examples
+#' file1 <- system.file("extdata", "nextstrain.json", "minimal_v2.json", package="treeio")
+#' tr <- read.nextstrain.json(file1)
+#' write.nextstrain.json(tr)
+write.nextstrain.json <- function(x, file = "", meta = NULL) {
+    if (inherits(x, "phylo")) {
+        x <- as.treedata(x)
+    }
+    if (!inherits(x, "treedata")) {
+        stop("`x` should be a treedata object")
+    }
+
+    d <- as.data.frame(tidytree::as_tibble(x))
+    if (!all(c("node", "parent") %in% colnames(d))) {
+        stop("the treedata object does not contain node and parent columns")
+    }
+    root <- d$node[is.na(d$parent) | d$parent == d$node | !d$parent %in% d$node]
+    if (length(root) != 1) {
+        stop("cannot find a single root node")
+    }
+    root <- root[1]
+
+    par <- d$parent
+    par[is.na(par) | par == d$node] <- NA
+    kids <- split(seq_len(nrow(d)), par)
+    root.index <- match(root, d$node)
+
+    ## divergence values are cumulative branch lengths, as in Auspice JSON
+    if (!"div" %in% colnames(d)) {
+        d$div <- NA_real_
+        d$div[root.index] <- 0
+        queue <- root.index
+        while (length(queue)) {
+            i <- queue[1]
+            queue <- queue[-1]
+            children <- kids[[as.character(d$node[i])]]
+            if (is.null(children)) next
+            bl <- if ("branch.length" %in% colnames(d)) d$branch.length else 0
+            for (j in children) {
+                d$div[j] <- d$div[i] + bl[j]
+                queue <- c(queue, j)
+            }
+        }
+    }
+
+    structural <- c("node", "parent", "branch.length", "label", "isTip",
+                    "x", "y", "branch", "angle", ".panel", "branch_attrs",
+                    "mutations")
+    attr_cols <- setdiff(colnames(d), structural)
+    attr_cols <- attr_cols[!vapply(d[attr_cols], is.list, logical(1))]
+
+    protect_mutations <- function(ba) {
+        if (is.null(ba) || is.null(ba$mutations)) return(ba)
+        mut <- ba$mutations
+        if (is.list(mut)) {
+            ba$mutations <- lapply(mut, function(z) I(as.character(z)))
+        } else {
+            ba$mutations <- I(as.character(mut))
+        }
+        ba
+    }
+
+    build_node <- function(i) {
+        name <- d$label[i]
+        if (is.na(name) || !nzchar(as.character(name))) {
+            name <- paste0("NODE_", sprintf("%07d", d$node[i] - 1L))
+        }
+        attrs <- list()
+        for (col in attr_cols) {
+            v <- d[[col]][i]
+            if (length(v) == 0 || is.na(v)) next
+            if (is.factor(v)) v <- as.character(v)
+            attrs[[col]] <- list(value = v)
+        }
+        res <- list(name = name, node_attrs = attrs)
+
+        ba <- NULL
+        if ("branch_attrs" %in% colnames(d) && is.list(d$branch_attrs)) {
+            ba <- d$branch_attrs[[i]]
+            if (length(ba) == 0) ba <- NULL
+        }
+        if ("mutations" %in% colnames(d) && is.list(d$mutations) &&
+            length(d$mutations[[i]])) {
+            if (is.null(ba)) ba <- list()
+            ba$mutations <- d$mutations[[i]]
+        }
+        if (!is.null(ba)) {
+            res$branch_attrs <- protect_mutations(ba)
+        }
+
+        children <- kids[[as.character(d$node[i])]]
+        if (length(children)) {
+            res$children <- lapply(children, build_node)
+        }
+        res
+    }
+
+    if (is.null(meta)) {
+        meta <- x@info$meta
+    }
+    if (is.null(meta) || length(meta) == 0) {
+        meta <- list(title = "exported from treeio",
+                     updated = format(Sys.Date(), "%Y-%m-%d"))
+    }
+
+    obj <- list(version = "v2",
+                meta = meta,
+                tree = build_node(root.index))
+    json <- jsonlite::toJSON(obj, auto_unbox = TRUE, pretty = TRUE, digits = NA,
+                             null = "null", na = "null")
+    if (nzchar(file)) {
+        writeLines(json, file)
+        return(invisible(file))
+    }
+    return(as.character(json))
+}

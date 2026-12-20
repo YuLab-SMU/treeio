@@ -1,5 +1,7 @@
-# treeio 1.39.1.002
+# treeio 1.39.1.003
 
++ `read.nextstrain.json()` gains `branch.length = c("div", "num_date")` to derive branch lengths from divergence (default) or decimal sampling dates (time-scaled tree), parses node attributes and branch attributes, and keeps the Auspice `meta` in `@info$meta` (2026-12-20, Sun)
++ `write.nextstrain.json()` exports a `treedata` back to Auspice v2 JSON including node attributes, branch mutations and metadata (2026-12-20, Sun)
 + `read_enewick()` and `write_enewick()` read and write extended Newick networks, preserving hybrid nodes, edge lengths and `[&gamma=...]` edge annotations (2026-12-19, Sat)
 + `as.tidynetwork()` converts `ape::evonet` and `phangorn::networx` objects, and `as.evonet()`/`as.networx()` convert `tidynetwork` back (2026-12-19, Sat)
 + `read.fasta()` and `read.phylip.seq()` now delegate sequence parsing to `seqmagick` and convert the result to `ape` `DNAbin`/`AAbin` with `seqmagick::as.dnabin()` / `as.aabin()`; return classes and function signatures are unchanged (2026-12-19, Sat)
