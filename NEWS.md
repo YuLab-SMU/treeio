@@ -1,4 +1,5 @@
-# treeio 1.39.1.006
+# treeio 1.39.1.007
++ added `read.treetable()` and `write.treetable()` to read and write a delimited tree table with one Newick tree per row, an identifier column and tree-level metadata (2026-12-20, Sun)
 + `write.nextstrain.json()` completes missing Auspice meta fields (`filters`, `panels`, `display_defaults` and `geo_resolutions` derived from latitude/longitude columns) and keeps array-valued fields as JSON arrays (2026-12-20, Sun)
 + `write.microreact()` and `read.microreact()` detect the ID column case-insensitively (`ID`, `id`, `label` or `name`) (2026-12-20, Sun)
 + `mutation_states()` reconstructs the allele at every variable site for every tip from the `branch_attrs` mutations of a Nextstrain JSON tree (2026-12-20, Sun)
