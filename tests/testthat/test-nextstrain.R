@@ -103,3 +103,79 @@ test_that("write.nextstrain.json generates colorings when meta is absent", {
     expect_equal(unname(types["num_date"]), "continuous")
     expect_equal(unname(types["country"]), "categorical")
 })
+
+test_that("write.nextstrain.json preserves complete Auspice meta", {
+    file <- system.file("extdata", "nextstrain.json", "minimal_v2.json",
+                        package = "treeio")
+    tr <- read.nextstrain.json(file)
+    out <- tempfile(fileext = ".json")
+    write.nextstrain.json(tr, out)
+    tr2 <- read.nextstrain.json(out)
+    expect_equal(tr2@info$meta$panels, tr@info$meta$panels)
+    expect_equal(tr2@info$meta$filters, tr@info$meta$filters)
+    expect_equal(tr2@info$meta$display_defaults,
+                 tr@info$meta$display_defaults)
+    expect_equal(tr2@info$meta$geo_resolutions,
+                 tr@info$meta$geo_resolutions)
+    expect_equal(tr2@info$meta$maintainers, tr@info$meta$maintainers)
+})
+
+test_that("write.nextstrain.json completes missing Auspice meta fields", {
+    file <- system.file("extdata", "nextstrain.json", "minimal_v2.json",
+                        package = "treeio")
+    tr <- read.nextstrain.json(file)
+    tr@info$meta <- NULL
+    obj <- jsonlite::fromJSON(write.nextstrain.json(tr),
+                              simplifyVector = FALSE)
+    expect_true(all(c("title", "updated", "colorings", "geo_resolutions",
+                      "filters", "panels", "display_defaults") %in%
+                    names(obj$meta)))
+    expect_true(all(c("country", "region") %in% unlist(obj$meta$filters)))
+    expect_true("tree" %in% unlist(obj$meta$panels))
+    expect_true("frequencies" %in% unlist(obj$meta$panels))
+    expect_equal(obj$meta$display_defaults$color_by, "country")
+    expect_equal(obj$meta$display_defaults$distance_measure, "num_date")
+
+    ## a single-valued filters/panels vector must stay a JSON array
+    file2 <- system.file("extdata", "nextstrain.json", "mutations_v2.json",
+                         package = "treeio")
+    tr2 <- read.nextstrain.json(file2)
+    tr2@info$meta <- NULL
+    obj2 <- jsonlite::fromJSON(write.nextstrain.json(tr2),
+                               simplifyVector = FALSE)
+    expect_true(is.list(obj2$meta$filters))
+    expect_true(is.list(obj2$meta$panels))
+})
+
+test_that("write.nextstrain.json derives geo_resolutions from coordinates", {
+    file <- system.file("extdata", "nextstrain.json", "minimal_v2.json",
+                        package = "treeio")
+    tr <- read.nextstrain.json(file)
+    tr@info$meta <- NULL
+    n <- nrow(tr@data)
+    tr@data$location <- rep(c("A", "B"), length.out = n)
+    tr@data$lat <- rep(c(1, 2), length.out = n)
+    tr@data$lon <- rep(c(3, 4), length.out = n)
+    obj <- jsonlite::fromJSON(write.nextstrain.json(tr),
+                              simplifyVector = FALSE)
+    keys <- vapply(obj$meta$geo_resolutions, function(z) z$key, character(1))
+    expect_true("location" %in% keys)
+    loc <- obj$meta$geo_resolutions[[match("location", keys)]]
+    expect_equal(loc$demes$A$latitude, 1)
+    expect_equal(loc$demes$A$longitude, 3)
+    expect_true("map" %in% unlist(obj$meta$panels))
+})
+
+test_that("write.nextstrain.json protects branch_attrs roundtrip", {
+    file <- system.file("extdata", "nextstrain.json", "mutations_v2.json",
+                        package = "treeio")
+    tr <- read.nextstrain.json(file)
+    out <- tempfile(fileext = ".json")
+    write.nextstrain.json(tr, out)
+    tr2 <- read.nextstrain.json(out)
+    d1 <- as.data.frame(as_tibble(tr))
+    d2 <- as.data.frame(as_tibble(tr2))
+    expect_equal(d2$branch_attrs[[match("t2", d2$label)]]$mutations,
+                 d1$branch_attrs[[match("t2", d1$label)]]$mutations)
+    expect_equal(tr@info$meta$title, tr2@info$meta$title)
+})

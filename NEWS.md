@@ -1,4 +1,6 @@
-# treeio 1.39.1.005
+# treeio 1.39.1.006
++ `write.nextstrain.json()` completes missing Auspice meta fields (`filters`, `panels`, `display_defaults` and `geo_resolutions` derived from latitude/longitude columns) and keeps array-valued fields as JSON arrays (2026-12-20, Sun)
++ `write.microreact()` and `read.microreact()` detect the ID column case-insensitively (`ID`, `id`, `label` or `name`) (2026-12-20, Sun)
 + `mutation_states()` reconstructs the allele at every variable site for every tip from the `branch_attrs` mutations of a Nextstrain JSON tree (2026-12-20, Sun)
 + `write.microreact()` exports a treedata object as Newick + a Microreact metadata table (ID, Latitude/Longitude and Year/Month/Day), and `read.microreact()` reads the pair back into a treedata object (2026-12-20, Sun)
 + `write.nextstrain.json()` generates `meta$colorings` from the node metadata when the Auspice metadata block has none (2026-12-20, Sun)

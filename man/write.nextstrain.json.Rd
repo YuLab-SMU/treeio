@@ -13,7 +13,11 @@ write.nextstrain.json(x, file = "", meta = NULL)
 
 \item{meta}{optional list of Auspice metadata. Defaults to the metadata
 read from a Nextstrain JSON file (x@info$meta), or a minimal metadata
-block when none is available.}
+block when none is available. Missing fields are completed
+automatically: `colorings` from the node attributes, `filters` from
+categorical attributes, `panels` from the available data,
+`display_defaults` from the attributes, and `geo_resolutions` from
+latitude/longitude columns when present.}
 }
 \value{
 invisibly the output file name, or the JSON string when file = "".

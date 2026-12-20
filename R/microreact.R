@@ -1,3 +1,12 @@
+.microreact_id_col <- function(nms) {
+    lc <- tolower(nms)
+    for (cand in c("id", "label", "name")) {
+        hit <- which(lc == cand)
+        if (length(hit)) return(nms[hit[1]])
+    }
+    nms[1]
+}
+
 #' Write Microreact upload files
 #'
 #' Writes a Newick tree and a tab-separated metadata table that can be
@@ -49,13 +58,7 @@ write.microreact <- function(x, file, metadata = NULL, lat = NULL, lon = NULL,
         if (!is.data.frame(metadata)) {
             stop("`metadata` should be a data frame", call. = FALSE)
         }
-        idcol <- if ("ID" %in% colnames(metadata)) {
-            "ID"
-        } else if ("label" %in% colnames(metadata)) {
-            "label"
-        } else {
-            colnames(metadata)[1]
-        }
+        idcol <- .microreact_id_col(colnames(metadata))
         index <- match(tips, as.character(metadata[[idcol]]))
         src <- metadata[index, setdiff(colnames(metadata), idcol), drop = FALSE]
         src <- src[, !vapply(src, is.list, logical(1)), drop = FALSE]
@@ -159,13 +162,7 @@ read.microreact <- function(tree, metadata, sep = NULL, ...) {
              call. = FALSE)
     }
 
-    idcol <- if ("ID" %in% colnames(md)) {
-        "ID"
-    } else if ("label" %in% colnames(md)) {
-        "label"
-    } else {
-        colnames(md)[1]
-    }
+    idcol <- .microreact_id_col(colnames(md))
     index <- match(phy$tip.label, as.character(md[[idcol]]))
     if (anyNA(index)) {
         warning(sum(is.na(index)), " tip(s) have no metadata", call. = FALSE)

@@ -7,7 +7,7 @@
   "codeRepository": "https://github.com/YuLab-SMU/treeio",
   "issueTracker": "https://github.com/YuLab-SMU/treeio/issues",
   "license": "https://spdx.org/licenses/Artistic-2.0",
-  "version": "1.39.1.5",
+  "version": "1.39.1.6",
   "programmingLanguage": {
     "@type": "ComputerLanguage",
     "name": "R",
@@ -400,7 +400,7 @@
     },
     "SystemRequirements": null
   },
-  "fileSize": "3803.855KB",
+  "fileSize": "3813.984KB",
   "citation": [
     {
       "@type": "Book",
