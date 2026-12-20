@@ -274,6 +274,9 @@ write.nextstrain.json <- function(x, file = "", meta = NULL) {
         meta <- list(title = "exported from treeio",
                      updated = format(Sys.Date(), "%Y-%m-%d"))
     }
+    if (is.null(meta$colorings) || length(meta$colorings) == 0) {
+        meta$colorings <- .nextstrain_colorings(d, attr_cols)
+    }
 
     obj <- list(version = "v2",
                 meta = meta,
@@ -285,4 +288,18 @@ write.nextstrain.json <- function(x, file = "", meta = NULL) {
         return(invisible(file))
     }
     return(as.character(json))
+}
+
+.nextstrain_colorings <- function(d, cols) {
+    cols <- cols[vapply(d[cols], function(x) !is.list(x), logical(1))]
+    lapply(cols, function(col) {
+        v <- d[[col]]
+        type <- if (is.numeric(v) || inherits(v, "Date") ||
+                    inherits(v, "POSIXt")) {
+            "continuous"
+        } else {
+            "categorical"
+        }
+        list(key = col, title = col, type = type)
+    })
 }

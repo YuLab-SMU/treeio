@@ -1,0 +1,8 @@
+#NEXUS
+Begin Taxa;
+ Dimensions NTax=6;
+ TaxLabels A B C D E F;
+End;
+Begin Trees;
+ Tree tree1=((A:0.1[&country="brazil"],B:0.2[&country="brazil"])NODE_1:0.3[&country="brazil"],((C:0.15[&country="china"],D:0.25[&country="china"])NODE_2:0.2[&country="china"],(E:0.2[&country="usa"],F:0.3[&country="usa"])NODE_3:0.25[&country="usa"])NODE_4:0.15[&country="china"])NODE_0:0[&country="brazil"];
+End;

@@ -1,0 +1,7 @@
+Character to attribute mapping:
+  A: brazil
+  B: china
+  C: usa
+
+
+GTR model with 3 states

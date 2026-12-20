@@ -1,4 +1,7 @@
-# treeio 1.39.1.003
+# treeio 1.39.1.004
++ `write.microreact()` exports a treedata object as Newick + a Microreact metadata table (ID, Latitude/Longitude and Year/Month/Day), and `read.microreact()` reads the pair back into a treedata object (2026-12-20, Sun)
++ `write.nextstrain.json()` generates `meta$colorings` from the node metadata when the Auspice metadata block has none (2026-12-20, Sun)
++ `read.treetime.mugration()` reads TreeTime mugration output (annotated_tree.nexus, GTR.txt and optional confidence.csv) into a treedata object with node states, `prob_<state>` marginal probability columns and the mugration alphabet in `@info$mugration` (2026-12-20, Sun)
 
 + `read.nextstrain.json()` gains `branch.length = c("div", "num_date")` to derive branch lengths from divergence (default) or decimal sampling dates (time-scaled tree), parses node attributes and branch attributes, and keeps the Auspice `meta` in `@info$meta` (2026-12-20, Sun)
 + `write.nextstrain.json()` exports a `treedata` back to Auspice v2 JSON including node attributes, branch mutations and metadata (2026-12-20, Sun)

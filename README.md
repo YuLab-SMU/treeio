@@ -10,7 +10,7 @@ developed.](http://www.repostatus.org/badges/latest/active.svg)](http://www.repo
 [![platform](http://www.bioconductor.org/shields/availability/devel/treeio.svg)](https://www.bioconductor.org/packages/devel/bioc/html/treeio.html#archives)
 [![codecov](https://codecov.io/gh/YuLab-SMU/treeio/branch/master/graph/badge.svg)](https://codecov.io/gh/YuLab-SMU/treeio)
 [![](https://img.shields.io/badge/release%20version-1.38.0-green.svg)](https://www.bioconductor.org/packages/treeio)
-[![](https://img.shields.io/badge/devel%20version-1.39.1.003-green.svg)](https://github.com/YuLab-SMU/treeio)
+[![](https://img.shields.io/badge/devel%20version-1.39.1.004-green.svg)](https://github.com/YuLab-SMU/treeio)
 [![](https://img.shields.io/badge/download-1486313/total-blue.svg)](https://bioconductor.org/packages/stats/bioc/treeio)
 [![](https://img.shields.io/badge/download-31524/month-blue.svg)](https://bioconductor.org/packages/stats/bioc/treeio)
 [![download](http://www.bioconductor.org/shields/downloads/release/treeio.svg)](https://bioconductor.org/packages/stats/bioc/treeio)

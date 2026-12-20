@@ -89,3 +89,17 @@ test_that("write.nextstrain.json preserves branch mutations", {
     expect_equal(d$branch_attrs[[match("t1", d$label)]]$mutations$MP, "C2T")
     expect_equal(tr@phylo$edge.length, tr2@phylo$edge.length)
 })
+
+test_that("write.nextstrain.json generates colorings when meta is absent", {
+    file <- system.file("extdata", "nextstrain.json", "minimal_v2.json", package="treeio")
+    tr <- read.nextstrain.json(file)
+    tr@info$meta <- NULL
+    js <- write.nextstrain.json(tr)
+    obj <- jsonlite::fromJSON(js, simplifyVector = FALSE)
+    keys <- vapply(obj$meta$colorings, function(z) z$key, character(1))
+    expect_true(all(c("num_date", "country", "region") %in% keys))
+    types <- stats::setNames(
+        vapply(obj$meta$colorings, function(z) z$type, character(1)), keys)
+    expect_equal(unname(types["num_date"]), "continuous")
+    expect_equal(unname(types["country"]), "categorical")
+})
