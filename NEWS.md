@@ -1,4 +1,5 @@
-# treeio 1.39.1.007
+# treeio 1.39.1.008
++ add `as.treedata()` methods for hclust-like objects (`hclust`, `dendrogram`, `agnes`, `diana`, `twins`, `linkage`, `dendro`) and decision trees (`rpart`, `party`), making the conversions used by `ggtreeDendro::autoplot()` public in treeio (2026-12-21, Mon)
 + added `read.treetable()` and `write.treetable()` to read and write a delimited tree table with one Newick tree per row, an identifier column and tree-level metadata (2026-12-20, Sun)
 + `write.nextstrain.json()` completes missing Auspice meta fields (`filters`, `panels`, `display_defaults` and `geo_resolutions` derived from latitude/longitude columns) and keeps array-valued fields as JSON arrays (2026-12-20, Sun)
 + `write.microreact()` and `read.microreact()` detect the ID column case-insensitively (`ID`, `id`, `label` or `name`) (2026-12-20, Sun)
