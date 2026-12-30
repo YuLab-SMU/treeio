@@ -1,3 +1,11 @@
+# treeio 1.39.1.008
++ `merge_tree()` now matches topologies via an `O(N)` postorder clade-signature bijection with directed edge-set isomorphism verification, fixing silent node-attribute corruption under branch rotation, polytomies, and divergent internal node numbering while coalescing shared columns (2026-12-30, Wed)
++ `read.nhx()` eliminates phantom `V1` columns from leading `:`, preserves spaces/commas/parentheses inside quotes and `[&&NHX...]` blocks, supports signed/scientific/missing branch lengths, and vectorizes `get_nhx_feature()` (2026-12-30, Wed)
++ `read.jplace()` and `jplace_treetext_to_phylo()` eliminate temporary CSV disk I/O and `O(P^2)` `rbind`/`merge` loops, handle zero-placement and branchless `{edge_num}` trees, and add a `drop.tip` S4 method for `jplace` that remaps `placements` and `edgeNum` onto surviving nodes (2026-12-30, Wed)
++ `read.beast()` preserves quoted taxon labels containing spaces or commas in `TRANSLATE` blocks, guards unannotated NEXUS trees, and assembles annotation columns directly without `O(N*K)` list-matrix `rbind` copies (2026-12-30, Wed)
++ `read.iqtree()` supports 3-metric `SH_aLRT/aBayes/UFboot` branch labels and returns clean `NA_real_` on blank internal labels; `as.treedata.tbl_df()` preserves list-columns and non-syntactic column names; `spt.igraph()` filters unreachable targets before `igraph::shortest_paths()` (2026-12-30, Wed)
++ `read.nextstrain.json()` replaces recursive `parser_children()` and per-node `mutate_if`/`bind_rows` with an iterative preorder stack and column-major assembly (preventing C-stack overflow on deep trees), and `mutation_states()` vectorizes unique mutation parsing with a single top-down iterative DFS pass (2026-12-30, Wed)
+
 # treeio 1.39.1.007
 + added `read.treetable()` and `write.treetable()` to read and write a delimited tree table with one Newick tree per row, an identifier column and tree-level metadata (2026-12-20, Sun)
 + `write.nextstrain.json()` completes missing Auspice meta fields (`filters`, `panels`, `display_defaults` and `geo_resolutions` derived from latitude/longitude columns) and keeps array-valued fields as JSON arrays (2026-12-20, Sun)

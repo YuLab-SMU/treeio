@@ -55,7 +55,13 @@ as.treedata.ggtree <- function(tree, ...) {
 ##' @method as.treedata tbl_df
 ##' @export
 as.treedata.tbl_df <- function(tree, branch.length, label, ...) {
-    edgelist <- as_tibble(data.frame(tree))
+    edgelist <- if (inherits(tree, "tbl_df")) {
+        tree
+    } else if (is.data.frame(tree)) {
+        as_tibble(tree, .name_repair = "minimal")
+    } else {
+        as_tibble(as.data.frame(tree, stringsAsFactors = FALSE), .name_repair = "minimal")
+    }
     branch.length <- rlang::enquo(branch.length)
     label <- rlang::enquo(label)
     if (nrow(unique(edgelist[, 1])) > nrow(unique(edgelist[,2]))){
@@ -67,58 +73,52 @@ as.treedata.tbl_df <- function(tree, branch.length, label, ...) {
     res <- new("treedata",
                phylo = phylo)
 
+    assign_phylo_labels <- function(td, col_spec) {
+        td@phylo$tip.label <- as.character(
+            edgelist[match(td@phylo$tip.label, edgelist$`.NAME`), col_spec, drop = TRUE]
+        )
+        nodelab <- as.character(
+            edgelist[match(td@phylo$node.label, edgelist$`.NAME`), col_spec, drop = TRUE]
+        )
+        td@phylo$node.label <- if (all(is.na(nodelab))) NULL else nodelab
+        td
+    }
+
     if (ncol(edgelist) >= 4) {
-        d <- edgelist[,-c(1,2)]
-        #length_var <- attr(phylo, "length_var")
+        d <- edgelist[, -c(1, 2), drop = FALSE]
 
         if (!rlang::quo_is_missing(branch.length)) {
-            d <- d[, names(d) != rlang::as_name(branch.length)]
-            if (ncol(d) == 1 && colnames(d)=='.NAME'){
-                res@phylo$tip.label <- edgelist[match(res@phylo$tip.label,edgelist$`.NAME`),2,drop=TRUE]
-                res@phylo$node.label <- edgelist[match(res@phylo$node.label,edgelist$`.NAME`),2,drop=TRUE]
-                return(res)
+            d <- d[, names(d) != rlang::as_name(branch.length), drop = FALSE]
+            if (ncol(d) == 1 && colnames(d) == '.NAME'){
+                lab_col <- if (!rlang::quo_is_missing(label)) rlang::as_name(label) else 2
+                return(assign_phylo_labels(res, lab_col))
             }
         }
         if (!rlang::quo_is_missing(label)){
-            d <- d[,names(d) != rlang::as_name(label)]
-            if (ncol(d)== 1 && colnames(d)=='.NAME'){
-                res@phylo$tip.label <- edgelist[match(res@phylo$tip.label,edgelist$`.NAME`),rlang::as_name(label),drop=TRUE]
-                res@phylo$node.label <- edgelist[match(res@phylo$node.label,edgelist$`.NAME`),rlang::as_name(label),drop=TRUE]
-                return(res)
+            lab_col <- rlang::as_name(label)
+            d <- d[, names(d) != lab_col, drop = FALSE]
+            if (ncol(d) == 1 && colnames(d) == '.NAME'){
+                return(assign_phylo_labels(res, lab_col))
             }
             res <- dplyr::left_join(res, d, by = c('label' = '.NAME'))
-            res@phylo$tip.label <- edgelist[match(res@phylo$tip.label,edgelist$`.NAME`),rlang::as_name(label),drop=TRUE]
-            nodelab <- edgelist[match(res@phylo$node.label,edgelist$`.NAME`),rlang::as_name(label),drop=TRUE]
-            if (all(is.na(nodelab))){
-                res@phylo$node.label <- NULL
-            }else{
-                res@phylo$node.label <- nodelab
-            }
-        }else{
+            res <- assign_phylo_labels(res, lab_col)
+        } else {
             ## the labels are taken from the 'label' column when the input
             ## has one, they were always taken from the 2nd column (the node
             ## numbers) and the 'label' column ended up as 'label.y', #87
             lab <- if ("label" %in% colnames(edgelist)) "label" else 2
             if (identical(lab, "label")) {
-                d <- d[, names(d) != "label", drop=FALSE]
+                d <- d[, names(d) != "label", drop = FALSE]
             }
-            res <- dplyr::left_join(res, d, by=c('label'='.NAME'))
-            res@phylo$tip.label <- as.character(
-                edgelist[match(res@phylo$tip.label, edgelist$`.NAME`), lab, drop=TRUE]
-            )
-            nodelab <- as.character(
-                edgelist[match(res@phylo$node.label, edgelist$`.NAME`), lab, drop=TRUE]
-            )
-            if (all(is.na(nodelab))){
-                res@phylo$node.label <- NULL
-            }else{
-                res@phylo$node.label <- nodelab
+            if (!(ncol(d) == 1 && colnames(d) == '.NAME')) {
+                res <- dplyr::left_join(res, d, by = c('label' = '.NAME'))
             }
+            res <- assign_phylo_labels(res, lab)
         }
         return(res)
     }
 
-    return(res)
+    return(assign_phylo_labels(res, 2))
 }
 
 

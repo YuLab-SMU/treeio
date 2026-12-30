@@ -74,74 +74,160 @@ read.nextstrain.json <- function(x, branch.length = c("div", "num_date")) {
 }
 
 parser_children <- function(x) {
-    id <- new.env(parent = emptyenv())
-    id$id <- 0L
-    id$data <- list()
+    cap <- 256L
+    nodes_stack <- vector("list", cap)
+    parents_stack <- integer(cap)
+    nodes_stack[[1L]] <- x
+    parents_stack[1L] <- 1L
+    sp <- 1L
 
-    walk <- function(node, parent) {
-        id$id <- id$id + 1L
-        nid <- id$id
+    out_cap <- 256L
+    raw_attrs_list <- vector("list", out_cap)
+    attr_lens <- integer(out_cap)
+    name_vec <- rep.int(NA_character_, out_cap)
+    has_name <- logical(out_cap)
+    parent_vec <- integer(out_cap)
+    is_tip_vec <- logical(out_cap)
+    branch_attrs_list <- vector("list", out_cap)
+
+    nid <- 0L
+    while (sp > 0L) {
+        node <- nodes_stack[[sp]]
+        nodes_stack[[sp]] <- NULL
+        parent <- parents_stack[sp]
+        sp <- sp - 1L
+
+        nid <- nid + 1L
+        if (nid > out_cap) {
+            new_cap <- out_cap * 2L
+            length(raw_attrs_list) <- new_cap
+            length(attr_lens) <- new_cap
+            name_vec <- c(name_vec, rep.int(NA_character_, out_cap))
+            has_name <- c(has_name, logical(out_cap))
+            length(parent_vec) <- new_cap
+            length(is_tip_vec) <- new_cap
+            length(branch_attrs_list) <- new_cap
+            out_cap <- new_cap
+        }
+
         kids <- node$children
-        is_tip <- is.null(kids) || length(kids) == 0
-        id$data[[nid]] <- extract_node_attrs(node, id = nid, isTip = is_tip, parent = parent)
+        is_tip <- is.null(kids) || length(kids) == 0L
+
+        raw_na <- if (!is.null(node[["node_attrs"]])) {
+            node[["node_attrs"]]
+        } else {
+            node[["attr"]]
+        }
+        if (length(raw_na) > 0L) {
+            u <- unlist(raw_na)
+            if (length(u) > 0L) {
+                raw_attrs_list[[nid]] <- u
+                attr_lens[nid] <- length(u)
+            }
+        }
+
+        nm_val <- if (!is.null(node[["name"]])) {
+            node[["name"]]
+        } else {
+            node[["strain"]]
+        }
+        if (!is.null(nm_val) && length(nm_val) > 0L) {
+            name_vec[nid] <- as.character(nm_val[1L])
+            has_name[nid] <- TRUE
+        }
+
+        parent_vec[nid] <- parent
+        is_tip_vec[nid] <- is_tip
+        ba <- node[["branch_attrs"]]
+        if (!is.null(ba) && length(ba) > 0L) {
+            branch_attrs_list[[nid]] <- clean_branch_attrs(ba)
+        }
+
         if (!is_tip) {
-            for (child in kids) {
-                walk(child, nid)
+            nk <- length(kids)
+            if (sp + nk > cap) {
+                while (sp + nk > cap) cap <- cap * 2L
+                length(nodes_stack) <- cap
+                length(parents_stack) <- cap
+            }
+            for (k in seq.int(nk, 1L, by = -1L)) {
+                sp <- sp + 1L
+                nodes_stack[[sp]] <- kids[[k]]
+                parents_stack[sp] <- nid
             }
         }
     }
-    walk(x, 1L)
 
-    ## the attributes of a node are unlisted, a node with a character
-    ## attribute turns all of its numeric attributes into characters and
-    ## bind_rows() refuses to combine the two, #126
-    dat <- lapply(id$data, function(d){
-        dplyr::mutate_if(d, check_num, as.numeric)
-    }) |> dplyr::bind_rows()
-    return(dat)
-}
+    n_nodes <- nid
+    raw_attrs_list <- raw_attrs_list[seq_len(n_nodes)]
+    attr_lens <- attr_lens[seq_len(n_nodes)]
+    name_vec <- name_vec[seq_len(n_nodes)]
+    has_name <- has_name[seq_len(n_nodes)]
+    parent_vec <- parent_vec[seq_len(n_nodes)]
+    is_tip_vec <- is_tip_vec[seq_len(n_nodes)]
+    branch_attrs_list <- branch_attrs_list[seq_len(n_nodes)]
 
-check_num <- function(x){
-    is_numeric(x) && is.character(x)
-}
+    attr_cols <- list()
+    first_node_keys <- character(0)
+    other_keys <- character(0)
 
-extract_node_attrs <- function(x, id, isTip, parent){
-    if ('node_attrs' %in% names(x)){
-        res <- build_node_attrs(x[['node_attrs']])
-    }else if('attr' %in% names(x)){
-        res <- build_node_attrs(x[['attr']])
-    }else{
-        res <- tibble::tibble()
-    }
-    if (nrow(res) == 0) {
-        res <- tibble::tibble(.dummy = NA)
-    }
-    if ('name' %in% names(x)){
-        res$name <- x[['name']]
-    }else if('strain' %in% names(x)){
-        res$name <- x[['strain']]
-    }
-    res$parentID <- parent
-    res$NodeID <- id
-    res$isTip <- isTip
-    res$branch_attrs <- list(clean_branch_attrs(x[['branch_attrs']]))
-    if ('.dummy' %in% colnames(res)) {
-        res$.dummy <- NULL
-    }
-    return(res)
-}
+    if (sum(attr_lens) > 0L) {
+        flat_vals <- as.character(unlist(raw_attrs_list, use.names = FALSE))
+        flat_keys <- unlist(lapply(raw_attrs_list, names), use.names = FALSE)
+        flat_keys <- sub("\\.value$", "", flat_keys, perl = TRUE)
+        row_idx <- rep.int(seq_len(n_nodes), attr_lens)
 
-build_node_attrs <- function(x){
-    if (length(x) == 0) {
-        return(tibble::tibble())
+        u_keys <- unique(flat_keys)
+        if (attr_lens[1L] > 0L) {
+            first_node_keys <- unique(flat_keys[seq_len(attr_lens[1L])])
+        }
+        other_keys <- setdiff(u_keys, first_node_keys)
+
+        col_idx <- match(flat_keys, u_keys)
+        ## Preserve first occurrence if a node repeats a key after .value stripping
+        dedup <- !duplicated(row_idx + (col_idx - 1.0) * as.double(n_nodes))
+        if (!all(dedup)) {
+            flat_vals <- flat_vals[dedup]
+            row_idx <- row_idx[dedup]
+            col_idx <- col_idx[dedup]
+        }
+
+        mat <- matrix(NA_character_, nrow = n_nodes, ncol = length(u_keys))
+        mat[cbind(row_idx, col_idx)] <- flat_vals
+
+        attr_cols <- vector("list", length(u_keys))
+        names(attr_cols) <- u_keys
+        for (j in seq_along(u_keys)) {
+            v <- mat[, j]
+            nz <- v[!is.na(v)]
+            attr_cols[[j]] <- if (length(nz) > 0L && is_numeric(nz)) {
+                as.numeric(v)
+            } else {
+                v
+            }
+        }
     }
-    x <- unlist(x)
-    if (length(x) == 0) {
-        return(tibble::tibble())
+
+    ## Assemble columns in exact bind_rows() first-appearance order
+    out <- list()
+    for (k in first_node_keys) {
+        out[[k]] <- attr_cols[[k]]
     }
-    index <- grepl('\\.value$', names(x))
-    names(x)[index] <- gsub('\\.value$', '', names(x)[index])
-    tibble::as_tibble(as.list(x))
+    if (has_name[1L]) {
+        out[["name"]] <- name_vec
+    }
+    out[["parentID"]] <- parent_vec
+    out[["NodeID"]] <- seq_len(n_nodes)
+    out[["isTip"]] <- is_tip_vec
+    out[["branch_attrs"]] <- branch_attrs_list
+    if (!has_name[1L] && any(has_name)) {
+        out[["name"]] <- name_vec
+    }
+    for (k in other_keys) {
+        out[[k]] <- attr_cols[[k]]
+    }
+
+    tibble::as_tibble(out)
 }
 
 clean_branch_attrs <- function(ba) {
@@ -150,7 +236,7 @@ clean_branch_attrs <- function(ba) {
     }
     if (is.list(ba$mutations)) {
         ba$mutations <- lapply(ba$mutations, function(z) as.character(unlist(z)))
-        ba$mutations <- ba$mutations[vapply(ba$mutations, length, integer(1)) > 0]
+        ba$mutations <- ba$mutations[lengths(ba$mutations) > 0L]
         if (length(ba$mutations) == 0) {
             ba$mutations <- NULL
         }
@@ -205,17 +291,24 @@ write.nextstrain.json <- function(x, file = "", meta = NULL) {
     if (!"div" %in% colnames(d)) {
         d$div <- NA_real_
         d$div[root.index] <- 0
-        queue <- root.index
-        while (length(queue)) {
-            i <- queue[1]
-            queue <- queue[-1]
+        bl <- if ("branch.length" %in% colnames(d)) {
+            ifelse(is.na(d$branch.length), 0, d$branch.length)
+        } else {
+            rep(0, nrow(d))
+        }
+        queue <- integer(nrow(d))
+        queue[1L] <- root.index
+        q_head <- 1L
+        q_tail <- 1L
+        while (q_head <= q_tail) {
+            i <- queue[q_head]
+            q_head <- q_head + 1L
             children <- kids[[as.character(d$node[i])]]
             if (is.null(children)) next
-            bl <- if ("branch.length" %in% colnames(d)) d$branch.length else 0
-            for (j in children) {
-                d$div[j] <- d$div[i] + bl[j]
-                queue <- c(queue, j)
-            }
+            nc <- length(children)
+            d$div[children] <- d$div[i] + bl[children]
+            queue[(q_tail + 1L):(q_tail + nc)] <- children
+            q_tail <- q_tail + nc
         }
     }
 

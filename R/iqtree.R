@@ -19,12 +19,15 @@ read.iqtree <- function(file) {
     treetext <- readLines(file, warn = FALSE)
     phylo <- read.tree(text = find_newick(treetext))
     nlabel <- phylo$node.label
+    aBayes <- NULL
     if (is.null(nlabel)) {
         ## a tree without any branch support, e.g. the output of a plain ML
         ## search, used to fail with a confusing tibble length error
         sh <- uf <- rep(NA_real_, phylo$Nnode)
     } else {
-        if (!any(grepl("/", nlabel, fixed = TRUE))) {
+        nz <- !is.na(nlabel) & nzchar(trimws(nlabel))
+        has_slash <- any(grepl("/", nlabel[nz], fixed = TRUE))
+        if (any(nz) && !has_slash) {
             ## the branch support was assessed with a single method and
             ## the values cannot be attributed, #114
             message("the node labels do not contain '/', the support values ",
@@ -32,13 +35,35 @@ read.iqtree <- function(file) {
                     "values are stored in both columns; use 'read.newick()' ",
                     "to import the tree as it is.")
         }
-        sh <- sub("/.*", "", nlabel) %>% as.numeric
-        uf <- sub(".*/", "", nlabel) %>% as.numeric
+        sh <- rep(NA_real_, length(nlabel))
+        uf <- rep(NA_real_, length(nlabel))
+        if (any(nz)) {
+            parts <- strsplit(trimws(nlabel[nz]), "/", fixed = TRUE)
+            n_parts <- lengths(parts)
+            sh[nz] <- suppressWarnings(as.numeric(vapply(parts, `[`, character(1), 1L)))
+            uf[nz] <- suppressWarnings(as.numeric(vapply(seq_along(parts), function(i) {
+                p <- parts[[i]]
+                p[length(p)]
+            }, character(1))))
+            if (any(n_parts >= 3L)) {
+                aBayes <- rep(NA_real_, length(nlabel))
+                idx3 <- which(nz)[n_parts >= 3L]
+                p3 <- parts[n_parts >= 3L]
+                aBayes[idx3] <- suppressWarnings(as.numeric(vapply(p3, `[`, character(1), 2L)))
+            }
+        }
     }
 
-    d <- tibble(node = Ntip(phylo) + 1:phylo$Nnode,
-                SH_aLRT = sh,
-                UFboot = uf)
+    d <- if (is.null(aBayes)) {
+        tibble(node = Ntip(phylo) + seq_len(phylo$Nnode),
+               SH_aLRT = sh,
+               UFboot = uf)
+    } else {
+        tibble(node = Ntip(phylo) + seq_len(phylo$Nnode),
+               SH_aLRT = sh,
+               aBayes = aBayes,
+               UFboot = uf)
+    }
 
     new("treedata",
         file = filename(file),

@@ -34,11 +34,14 @@ read.jplace <- function(file) {
 ##' @importFrom dplyr group_by
 ##' @importFrom dplyr n
 summarize_placement <- function(tree) {
-    place <- get.placements(tree, by="best")
     ids <- tibble(node = nodeIds(tree, internal.only = FALSE))
-    group_by(place, .data$node) %>% summarize(nplace=n()) %>%
-        full_join(ids, by='node') %>%
-        mutate(nplace = ifelse(is.na(.data$nplace), 0, .data$nplace))
+    place <- get.placements(tree, by = "best")
+    if (is.null(place) || nrow(place) == 0L || !"node" %in% names(place)) {
+        ids$nplace <- 0L
+        return(ids[, c("node", "nplace")])
+    }
+    tab <- tabulate(match(place$node, ids$node), nbins = nrow(ids))
+    tibble(node = ids$node, nplace = as.integer(tab))
 }
 
 ##' @method get.placements jplace
@@ -55,54 +58,46 @@ summarize_placement <- function(tree) {
 ##' @importFrom dplyr filter
 get.placements.jplace <- function(tree, by="best", ...) {
     placements <- tree@placements
-    if (!'likelihood' %in% names(placements))
+    if (nrow(placements) == 0L || !'likelihood' %in% names(placements))
         return(placements)
 
     if (by == "best") {
-        ## http://astrostatistics.psu.edu/su07/R/html/base/html/all.equal.html
-        ## due to precision, number are identical maynot be equal,
-        ## so use all.equal which can test nearly equal number
-        ## if not equals, the output is a descript string of the differences
         placements <- group_by(placements, .data$name) %>%
-            filter(.data$likelihood == min(.data$likelihood))
+            filter(.data$likelihood == min(.data$likelihood)) %>%
+            dplyr::ungroup()
     }
     return(placements)
 }
 
-getplacedf <- function(places, nm){
-    ## the first column of placements maybe a matrix or one numeric vector,
-    ## so when it is numeric vector, the nplaces will be 1.
-    ## and the type of nm also is various.
-    if (!inherits(places, "matrix")){
-        nplaces <- 1
-    } else{
-        nplaces <- nrow(places)
+.extract_nm_vec <- function(nm) {
+    if (is.matrix(nm) || is.data.frame(nm)) {
+        return(as.character(nm[, 1L]))
     }
-    if (inherits(nm, "matrix")){
-        nmsize <- nrow(nm)
-        tmpn <- nm[,1]
+    if (is.list(nm)) {
+        return(vapply(nm, function(x) as.character(x[1L]), character(1)))
     }
-    if (inherits(nm, "list")){
-        nmsize <- length(nm)
-        tmpn <- vapply(nm, function(x)x[1], character(1))
+    as.character(nm)
+}
+
+getplacedf <- function(places, nm) {
+    p_mat <- if (is.matrix(places)) places else matrix(places, nrow = 1L)
+    nplaces <- nrow(p_mat)
+    tmpn <- .extract_nm_vec(nm)
+    nmsize <- length(tmpn)
+    idx <- rep.int(seq_len(nplaces), nmsize)
+    rep_mat <- p_mat[idx, , drop = FALSE]
+    out <- vector("list", ncol(rep_mat) + 1L)
+    out[[1L]] <- rep(tmpn, each = nplaces)
+    for (j in seq_len(ncol(rep_mat))) {
+        col_j <- rep_mat[, j]
+        out[[j + 1L]] <- if (is.character(col_j) && is_numeric(col_j[!is.na(col_j)])) {
+            as.numeric(col_j)
+        } else {
+            col_j
+        }
     }
-    if (inherits(nm, "character")){
-        nmsize <- length(nm)
-        tmpn <- as.vector(nm)
-    }
-    ##example:
-    ## when first column of plamcements is [[1,2,3,4,5],[3,4,5,6,7],[6,7,3,2,4]] (3 row x 5 columns matrix),
-    ## and the n column is ["read1", "read2"] (the type of n is character vector), so 
-    ## will use "inherits(nm, "character")" block.
-   	## this will first generate two same matrix contained 3 row x 5 columns, because the length of n is two (the nmsize argument).
-    places.df <- rep(list(places), nmsize)
-    ## then this will generate the names of each matrix for the nm.
-    ## example result is: rep(c("read1", "read2"), rep(3,2)), here 3 is nplaces (the nrow of first column of placements),
-    ## 2 is the length of nm.
-    name <- rep(tmpn, rep(nplaces, nmsize)) 
-    places.df <- do.call("rbind", places.df)
-    places.df <- data.frame(name=name, places.df, stringsAsFactors=FALSE)
-    return(places.df) 
+    names(out) <- c("name", paste0("V", seq_len(ncol(rep_mat))))
+    as.data.frame(out, stringsAsFactors = FALSE)
 }
 
 
@@ -115,75 +110,196 @@ mergenm <- function(n, nm){
     if(is.null(n)&&is.null(nm)){ 
         stop("the placements of jplace should have corresponding name!")
     }
+    c(.extract_nm_vec(n), .extract_nm_vec(nm))
 }
 
 
 extract.placement <- function(object, phylo) {
+    fields <- as.character(object$fields)
     placements <- object$placements
-    if (ncol(placements)==2){
-        ## when placements contained p and n two columns,
-        ## this will process placements row by row with getplacedf function.
-        ## The order of `p` and `n` column is not fixed. I think colnames of
-        ## placements (`p`, `n`, `nm`) are fixed, but when column number is
-        ## two, the `n` or `nm` is not fixed.
+    empty_out <- function() {
+        cols <- vector("list", length(fields) + 2L)
+        cols[[1L]] <- character(0)
+        for (j in seq_along(fields)) cols[[j + 1L]] <- numeric(0)
+        cols[[length(fields) + 2L]] <- integer(0)
+        names(cols) <- c("name", fields, "node")
+        as_tibble(cols)
+    }
+
+    if (is.null(placements) || length(placements) == 0L ||
+        (is.data.frame(placements) && nrow(placements) == 0L)) {
+        return(empty_out())
+    }
+
+    p_list <- placements$p
+    if (is.null(p_list) || length(p_list) == 0L) {
+        return(empty_out())
+    }
+
+    if (ncol(placements) == 2L) {
         nameidx <- match("p", colnames(placements))
-        place.df <- mapply(getplacedf,
-                           placements$p,
-                           placements[,-nameidx],
-                           SIMPLIFY=FALSE)
+        nm_list <- placements[[setdiff(seq_len(2L), nameidx)[1L]]]
+    } else if (ncol(placements) == 3L) {
+        nm_list <- mapply(mergenm, placements$n, placements$nm, SIMPLIFY = FALSE)
+    } else {
+        stop("Unsupported jplace `placements` structure with ", ncol(placements), " columns.")
     }
-    if(ncol(placements)==3){
-        ## when placements contained p ,n and nm three columns,
-        ## first, we merge n and nm row by row.
-        tmpname <- mapply(mergenm,
-                          placements$n,
-                          placements$nm, 
-                          SIMPLIFY=FALSE)
-        ## then, it becomes the same as two columns.
-        place.df <- mapply(getplacedf,
-                           placements$p,
-                           tmpname,
-                           SIMPLIFY=FALSE)
+
+    k_fields <- length(fields)
+    n_items <- length(p_list)
+    nm_vecs <- lapply(nm_list, .extract_nm_vec)
+    nm_sizes <- lengths(nm_vecs)
+    p_mats <- lapply(p_list, function(p) {
+        if (is.matrix(p)) p else matrix(p, nrow = 1L, ncol = k_fields)
+    })
+    p_nrows <- vapply(p_mats, nrow, integer(1))
+    tot_rows <- sum(p_nrows * nm_sizes)
+    if (tot_rows == 0L) {
+        return(empty_out())
     }
-    place.df <- do.call("rbind", place.df)
-    colnames(place.df) <- c("name", object$fields)
-    ## place <- placements[,1]
-    
-    ## ids <- NULL
-    ## if (length(placements) == 2) {
-    ##	tmpids <- placements[,2]
-    ## }else{
-    ##	tmpids <- list(unlist(placements[,2]), unlist(placements[,3]))
-    ## }
-    ## ids <- vapply(tmpids, function(x) x[1], character(1))
-    ## names(place) <- ids
-    ## place.df <- do.call("rbind", place)
-    ## row.names(place.df) <- NULL
-    ## if (!is.null(ids)) {
-    ##    nn <- rep(ids, vapply(place, function(x) {
-    ##        nr <- nrow(x)
-    ##        if (is.null(nr))
-    ##            return(1)
-    ##        return(nr)
-    ##    }, numeric(1)))
-    ##    place.df <- data.frame(name=nn, place.df)
-    ##    colnames(place.df) <- c("name", object$fields)
-    ## } else {
-    ##    colnames(place.df) <- object$fields
-    ## }
+
+    ## Expand each p_mat `nm_sizes[i]` times in one contiguous matrix allocation
+    expanded_mats <- vector("list", n_items)
+    expanded_names <- vector("list", n_items)
+    for (i in seq_len(n_items)) {
+        ns <- nm_sizes[i]
+        nr <- p_nrows[i]
+        if (ns == 1L) {
+            expanded_mats[[i]] <- p_mats[[i]]
+            expanded_names[[i]] <- rep.int(nm_vecs[[i]], nr)
+        } else {
+            expanded_mats[[i]] <- p_mats[[i]][rep.int(seq_len(nr), ns), , drop = FALSE]
+            expanded_names[[i]] <- rep(nm_vecs[[i]], each = nr)
+        }
+    }
+
+    big_mat <- do.call(rbind, expanded_mats)
+    name_vec <- unlist(expanded_names, use.names = FALSE)
+
+    out_cols <- vector("list", k_fields + 1L)
+    out_cols[[1L]] <- name_vec
+    for (j in seq_len(k_fields)) {
+        col_j <- big_mat[, j]
+        if (is.character(col_j)) {
+            nz <- col_j[!is.na(col_j)]
+            if (length(nz) == 0L || is_numeric(nz)) {
+                col_j <- as.numeric(col_j)
+            }
+        }
+        out_cols[[j + 1L]] <- col_j
+    }
+    names(out_cols) <- c("name", fields)
+    place.df <- as_tibble(out_cols)
+
     edgeNum.df <- attr(phylo, "edgeNum")
-    place.df <- merge(place.df, edgeNum.df, by.x = "edge_num", by.y = "edgeNum")
-    place.df <- getnewplacements(place.df)
+    if (!is.null(edgeNum.df) && "edge_num" %in% names(place.df)) {
+        m <- match(place.df$edge_num, edgeNum.df$edgeNum)
+        keep <- !is.na(m)
+        place.df <- place.df[keep, , drop = FALSE]
+        place.df$node <- as.integer(edgeNum.df$node[m[keep]])
+        ## Match legacy column ordering: edge_num first, then name, remaining fields, node
+        other_fields <- setdiff(colnames(place.df), c("edge_num", "name", "node"))
+        place.df <- place.df[, c("edge_num", "name", other_fields, "node"), drop = FALSE]
+    } else {
+        place.df$node <- rep(NA_integer_, nrow(place.df))
+    }
+
     as_tibble(place.df)
 }
 
-## To avoid the character column
-getnewplacements <- function(placedf){
-    tmpfile <- tempfile()
-    utils::write.csv(placedf, tmpfile)
-    placementdf <- utils::read.csv(tmpfile, row.names=1)
-    ## file.remove(tmpfile)
-    return(placementdf)
+getnewplacements <- function(placedf) {
+    for (j in seq_len(ncol(placedf))) {
+        col_j <- placedf[[j]]
+        if (is.character(col_j)) {
+            nz <- col_j[!is.na(col_j)]
+            if (length(nz) > 0L && is_numeric(nz)) {
+                placedf[[j]] <- as.numeric(col_j)
+            }
+        }
+    }
+    placedf
 }
+
+.drop_tip_jplace_impl <- function(object, tip, ...) {
+    params <- list(...)
+    if ("interactive" %in% names(params) && isTRUE(params$interactive)) {
+        message("The interactive mode is not implemented for jplace object!")
+        params$interactive <- FALSE
+    }
+    res <- build_new_labels(tree = object)
+    tree <- res$tree
+    old_and_new <- res$node2old_new_lab
+    if (is.character(tip)) {
+        tip <- unlist(old_and_new[old_and_new$old %in% tip, "new"], use.names = FALSE)
+    }
+    params$phy <- tree
+    params$tip <- tip
+    new_tree <- do.call(ape::drop.tip, params)
+    if (is.null(new_tree)) {
+        return(NULL)
+    }
+
+    trans_node_data <- old_new_node_mapping(tree, new_tree)
+    old_edgeNum <- attr(object@phylo, "edgeNum")
+    new_phylo <- build_new_tree(tree = new_tree, node2old_new_lab = old_and_new)
+
+    if (!is.null(old_edgeNum) && nrow(old_edgeNum) > 0L) {
+        m_en <- match(old_edgeNum$node, trans_node_data$old)
+        keep_en <- !is.na(m_en)
+        upd_edgeNum <- data.frame(
+            node = as.integer(trans_node_data$new[m_en[keep_en]]),
+            edgeNum = old_edgeNum$edgeNum[keep_en]
+        )
+        upd_edgeNum <- upd_edgeNum[order(upd_edgeNum$node), , drop = FALSE]
+        rownames(upd_edgeNum) <- NULL
+        attr(new_phylo, "edgeNum") <- upd_edgeNum
+    }
+    object@phylo <- new_phylo
+
+    if (nrow(object@placements) > 0L && "node" %in% names(object@placements)) {
+        mp <- match(object@placements$node, trans_node_data$old)
+        keep_p <- !is.na(mp)
+        pl <- object@placements[keep_p, , drop = FALSE]
+        pl$node <- as.integer(trans_node_data$new[mp[keep_p]])
+        object@placements <- as_tibble(pl)
+    }
+
+    if (nrow(object@extraInfo) > 0L) {
+        me <- match(object@extraInfo$node, trans_node_data$old)
+        keep_e <- !is.na(me)
+        ei <- object@extraInfo[keep_e, , drop = FALSE]
+        ei$node <- as.integer(trans_node_data$new[me[keep_e]])
+        object@extraInfo <- as_tibble(ei)
+    }
+
+    object@data <- summarize_placement(object)
+    return(object)
+}
+
+##' @exportS3Method ape::drop.tip
+drop.tip.jplace <- function(phy, tip, ...) {
+    .drop_tip_jplace_impl(phy, tip, ...)
+}
+
+##' Drop tips from a jplace object while remapping edge placements
+##'
+##' @rdname drop.tip-jplace
+##' @param object A \code{jplace} object.
+##' @param tip A character vector of tip labels or integer vector of tip numbers to drop.
+##' @param ... Additional arguments passed to \code{\link[ape]{drop.tip}}.
+##' @return An updated \code{jplace} object with remapped \code{placements}, \code{edgeNum}, and \code{data}, or \code{NULL} if fewer than 2 tips remain.
+##' @aliases drop.tip,jplace-method
+##' @importFrom methods setMethod
+##' @exportMethod drop.tip
+##' @examples
+##' jpfile <- system.file("extdata", "sample.jplace", package = "treeio")
+##' jp <- read.jplace(jpfile)
+##' drop.tip(jp, c("A", "B"))
+setMethod("drop.tip", signature(object = "jplace"),
+    function(object, tip, ...) {
+        .drop_tip_jplace_impl(object, tip, ...)
+    }
+)
+
 
 
