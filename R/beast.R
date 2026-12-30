@@ -166,17 +166,50 @@ read.trans_beast <- function(beast) {
         return(matrix())
     }
     end <- grep(";", beast, fixed = TRUE)
-    j <- end[which(end > i)[1]]
-    trans <- beast[(i+1):j] %>%
-        gsub("^\\s+", "", ., perl = use_perl()) %>%
-        gsub(",|;", "", ., perl = use_perl())
-    trans <- trans[nzchar(trans)]
-    ## remove quote if strings were quoted
-    trans <- gsub("'|\"", "", trans, perl = use_perl())
-    trans <- strsplit(trans, split="\\s+") %>%
-        do.call(rbind, .)
-    ## trans is a matrix
-    return(trans)
+    j <- end[which(end >= i[1])[1]]
+    if (is.na(j)) {
+        return(matrix())
+    }
+    lines <- beast[i[1]:j]
+    lines[1] <- sub("^.*?\\bTRANSLATE\\b\\s*", "", lines[1], ignore.case = TRUE, perl = TRUE)
+    lines[length(lines)] <- sub(";[^;]*$", "", lines[length(lines)], perl = TRUE)
+    lines <- trimws(lines)
+    lines <- lines[nzchar(lines)]
+    if (length(lines) == 0L) {
+        return(matrix())
+    }
+
+    ## Split comma-delimited entries outside single/double quotes
+    entries <- unlist(
+        strsplit(lines, "(?:'(?:''|[^'])*'|\"[^\"]*\")(*SKIP)(*F)|,", perl = TRUE),
+        use.names = FALSE
+    )
+    entries <- trimws(entries)
+    entries <- entries[nzchar(entries)]
+    if (length(entries) == 0L) {
+        return(matrix())
+    }
+
+    has_ws <- grepl("\\s", entries, perl = TRUE)
+    entries <- entries[has_ws]
+    if (length(entries) == 0L) {
+        return(matrix())
+    }
+
+    keys <- sub("\\s+.*$", "", entries, perl = TRUE)
+    labs <- trimws(sub("^\\S+\\s+", "", entries, perl = TRUE))
+
+    ## Strip outer quotes while preserving internal spaces/commas and NEXUS '' escapes
+    sq <- grepl("^'.*'$", labs, perl = TRUE)
+    if (any(sq)) {
+        labs[sq] <- gsub("''", "'", substring(labs[sq], 2L, nchar(labs[sq]) - 1L), fixed = TRUE)
+    }
+    dq <- !sq & grepl("^\".*\"$", labs, perl = TRUE)
+    if (any(dq)) {
+        labs[dq] <- substring(labs[dq], 2L, nchar(labs[dq]) - 1L)
+    }
+
+    cbind(keys, labs, deparse.level = 0)
 }
 
 
@@ -185,8 +218,11 @@ read.trans_beast <- function(beast) {
 ## MEGA writes, #132
 read.phylo_beast <- function(file, beast, treetext) {
     ## read.nexus() only knows the 'TREE' keyword and fails on the 'UTREE' of
-    ## an unrooted tree, e.g. the LSD2 output of IQ-TREE, #111
-    phylo <- try(read.nexus(file), silent = TRUE)
+    ## an unrooted tree, e.g. the LSD2 output of IQ-TREE, #111.
+    ## ape::read.nexus() also strips commas inside quoted TRANSLATE taxon labels.
+    has_quoted_comma <- any(grepl("TRANSLATE", beast, ignore.case = TRUE, perl = use_perl())) &&
+        any(grepl("(?:'[^']*,[^']*'|\"[^\"]*,[^\"]*\")", beast, perl = TRUE))
+    phylo <- if (has_quoted_comma) NULL else try(read.nexus(file), silent = TRUE)
     if (inherits(phylo, "try-error")) {
         phylo <- NULL
     }
@@ -208,7 +244,6 @@ read.phylo_beast <- function(file, beast, treetext) {
         return(tr)
     }
 
-    res <- read.tree(text = treetext)
     if (inherits(res, "multiPhylo")) {
         nms <- names(res)
         res <- lapply(res, translate_tip)
@@ -293,6 +328,10 @@ read.stats_beast_internal <- function(text, is_translated, index = NULL, verbose
     }
     node <- label2[match(nn, tree_label)]
 
+    ## Merge 2+ consecutive [&...][&...] blocks (MrBayes) before relocating
+    ## post-branch-length [&...] blocks so every block moves together.
+    text <- gsub("\\]\\[&?", ",", text, perl = perl)
+
     ## BEAST1 edge stat fix
    	text <- gsub("\\]:\\[&(.+?\\])", ",\\1:", text, perl = perl)
     text <- gsub(":(\\[.+?\\])", "\\1:", text, perl = perl)
@@ -302,7 +341,7 @@ read.stats_beast_internal <- function(text, is_translated, index = NULL, verbose
     ## as the stats are split by ':'
     text <- gsub(":([^,\\[\\]=\\(\\)\\s]+)=", "=", text, perl = perl)
 
-    if (grepl("\\:[0-9\\.eEL+\\-]*\\[", text, perl = perl) || grepl("\\]\\[", text, perl = perl)){
+    if (grepl("\\:[0-9\\.eEL+\\-]*\\[", text, perl = perl)){
         pattern <- "(\\w+)?(:[\\+\\-]?\\d*\\.?\\d*[Ee]?[\\+\\-]?\\L*\\d*)?(\\[&.*?\\])"
         text <- gsub(pattern, "\\1\\3\\2", text)  # not PCRE compatible
     }
@@ -311,11 +350,15 @@ read.stats_beast_internal <- function(text, is_translated, index = NULL, verbose
     names(stats) <- node
 
     stats <- stats[grep("\\[", stats, perl = perl)]
+    if (length(stats) == 0L) {
+        if (verbose && !is.null(index) && (index %% 100 == 0)) {
+            cat("Completed (", index, " / ", ntrees, ") trees\r", sep = "")
+        }
+        return(tibble(node = integer(0)))
+    }
     stats <- sub("[^\\[]*\\[", "", stats, perl = perl)
 
     stats <- sub("^&", "", stats, perl = perl)
-    # this is for MrBayes output
-    stats <- sub("\\]\\[&", ",", stats, perl = perl)
     stats <- sub("];*$", "", stats, perl = perl)
     stats <- gsub("\"", "", stats, perl = perl)
 
@@ -324,39 +367,58 @@ read.stats_beast_internal <- function(text, is_translated, index = NULL, verbose
     stats2 <- lapply(strsplit(stats, ",", fixed = TRUE),
                      parse_annotation, perl = perl)
 
-    nn <- lapply(stats2, names) %>% unlist %>%
-        unique %>% sort
+    m_nodes <- length(stats2)
+    lens <- lengths(stats2)
+    all_names <- unlist(lapply(stats2, names), use.names = FALSE)
+    nn <- if (length(all_names) > 0L) sort(unique(all_names)) else character(0)
+    n_cols <- length(nn)
 
+    if (n_cols == 0L) {
+        stats3 <- tibble(node = as.integer(names(stats)))
+    } else {
+        row_idx <- rep.int(seq_len(m_nodes), lens)
+        col_idx <- match(all_names, nn)
+        flat_vals <- unlist(lapply(stats2, as.list), recursive = FALSE, use.names = FALSE)
 
-    stats2 <- lapply(stats2, function(x) {
-        y <- x[nn]
-        names(y) <- nn
-        y[vapply(y, is.null, logical(1))] <- NA
-        y
-    })
-
-    stats3 <- do.call(rbind, stats2)
-    stats3 <- as_tibble(stats3)
-
-    cn <- gsub("(\\d+)%", "0.\\1", colnames(stats3), perl = use_perl())
-    cn <- gsub("\\(([^\\)]+)\\)", "_\\1", cn, perl = use_perl())
-
-    colnames(stats3) <- cn
-    stats3$node <- names(stats)
-
-    if (length(cn) > 0) {
-        i <- vapply(stats3,
-                    function(x) max(vapply(x, length, numeric(1))),
-                    numeric(1))
-
-        for (j in which(i==1)) {
-            stats3[,j] <- unlist(stats3[,j])
+        valid <- !is.na(col_idx)
+        if (!all(valid)) {
+            row_idx <- row_idx[valid]
+            col_idx <- col_idx[valid]
+            flat_vals <- flat_vals[valid]
         }
+        dedup <- !duplicated(row_idx + (col_idx - 1.0) * as.double(m_nodes))
+        if (!all(dedup)) {
+            row_idx <- row_idx[dedup]
+            col_idx <- col_idx[dedup]
+            flat_vals <- flat_vals[dedup]
+        }
+
+        by_col <- split(seq_along(col_idx), factor(col_idx, levels = seq_len(n_cols)))
+        cols_out <- vector("list", n_cols + 1L)
+        for (k in seq_len(n_cols)) {
+            pos_k <- by_col[[k]]
+            v_k <- flat_vals[pos_k]
+            r_k <- row_idx[pos_k]
+            if (max(lengths(v_k)) > 1L) {
+                col_k <- as.list(rep(NA, m_nodes))
+                col_k[r_k] <- v_k
+                cols_out[[k]] <- col_k
+            } else {
+                u_k <- unlist(v_k, use.names = FALSE)
+                col_k <- rep(u_k[NA_integer_], m_nodes)
+                col_k[r_k] <- u_k
+                cols_out[[k]] <- col_k
+            }
+        }
+
+        cn <- gsub("(\\d+)%", "0.\\1", nn, perl = perl)
+        cn <- gsub("\\(([^\\)]+)\\)", "_\\1", cn, perl = perl)
+        cols_out[[n_cols + 1L]] <- as.integer(names(stats))
+        names(cols_out) <- c(cn, "node")
+        stats3 <- as_tibble(cols_out, .name_repair = "minimal")
     }
 
-    stats3$node <- as.integer(stats3$node)
-
-    if (verbose && (index %% 100 == 0)) {
+    if (verbose && !is.null(index) && (index %% 100 == 0)) {
         cat("Completed (", index," / ",  ntrees, ") trees\r", sep = "")
     }
 

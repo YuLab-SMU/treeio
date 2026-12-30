@@ -121,19 +121,27 @@ find.hclust.igraph <- function(
         flag.weight <- TRUE
         weights <- edge[['weight']]
     }
-    res <- igraph::shortest_paths(x, from, to, output = 'epath', weights = weights, ...)
+    dots <- list(...)
+    mode_arg <- if (!is.null(dots$mode)) dots$mode else "out"
+    reachable <- as.integer(igraph::subcomponent(x, from, mode = mode_arg))
+    to_vs <- igraph::V(x)[to]
+    to_reach <- to_vs[as.integer(to_vs) %in% reachable]
+    if (length(to_reach) <= 1L) {
+        cli::cli_abort("the shortest path tree can not be found!")
+    }
+    res <- igraph::shortest_paths(x, from, to_reach, output = 'epath', weights = weights, ...)
     ind <- res$epath |>
         lapply(as.numeric) |>
         unlist() |>
         unique()
-    edge <- edge[ind,c(1,2)] |> as.matrix() 
+    edge <- edge[ind, c(1, 2), drop = FALSE] |> as.matrix()
     keep.ind <- !duplicated(edge)
     if (flag.weight){
         weights <- weights[ind]
         weights <- weights[keep.ind]
     }
-    edge <- edge[keep.ind,]
-    if (nrow(edge) <=1){
+    edge <- edge[keep.ind, , drop = FALSE]
+    if (nrow(edge) <= 1){
         cli::cli_abort("the shortest path tree can not be found!")
     }
     if (any(duplicated(edge[,2]))){

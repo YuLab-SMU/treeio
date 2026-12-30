@@ -39,48 +39,54 @@ filename <- function(file) {
 }
 
 jplace_treetext_to_phylo <- function(tree.text) {
-    ## move edge label to node label separate by @@
-    ## The tree in jplace file format: The edge number is not always in curly braces.
-    ## they are sometimes in square brackets.
-    if(grepl("\\{(\\d+)\\}", tree.text)){
-        tr <- gsub('(:[0-9\\.eE\\+\\-]+)\\{(\\d+)\\}', '\\@@\\2\\1', tree.text)
-    }
-    if(grepl("\\[(\\d+)\\]", tree.text)){
+    ## Move edge label {edge_num} or v1.0 [edge_num] (with or without :branch_length)
+    ## into node/tip label separated by @@ so ape::read.tree() preserves edge numbers.
+    tr <- tree.text
+    if (grepl("\\{(\\d+)\\}", tr, perl = TRUE)) {
+        tr <- gsub("(:[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)?\\{(\\d+)\\}",
+                   "@@\\2\\1", tr, perl = TRUE)
+    } else if (grepl("\\[(\\d+)\\]", tr, perl = TRUE)) {
         message("The version of jplace file is 1.0.")
-        tr <- gsub('(:[0-9\\.eE\\+\\-]+)\\[(\\d+)\\]', '\\@@\\2\\1', tree.text)
+        tr <- gsub("(:[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)?\\[(\\d+)\\]",
+                   "@@\\2\\1", tr, perl = TRUE)
     }
-    phylo <- read.tree(text=tr)
-    if (length(grep('@@', phylo$tip.label)) > 0) {
-        phylo$node.label[1] <- gsub("(.*)\\{(\\d+)\\}", "\\1@@\\2",  phylo$node.label[1])
-        tip.edgeNum <- as.numeric(gsub(".*@@(\\d*)", "\\1",phylo$tip.label))
-        node.edgeNum <- as.numeric(gsub(".*@@(\\d*)", "\\1",phylo$node.label))
-        phylo$tip.label <- gsub("@@\\d+", "", phylo$tip.label)
-        phylo$node.label <- gsub("@@\\d+", "", phylo$node.label)
-        if (all(phylo$node.label == "")) {
-            phylo$node.label <- NULL
+    phylo <- read.tree(text = tr)
+    has_tip_tag <- !is.null(phylo$tip.label) && any(grepl("@@\\d+", phylo$tip.label, perl = TRUE))
+    has_node_tag <- !is.null(phylo$node.label) && any(grepl("@@\\d+|\\{\\d+\\}|\\[\\d+\\]", phylo$node.label, perl = TRUE))
+    if (has_tip_tag || has_node_tag) {
+        extract_tag <- function(lbl) {
+            if (is.null(lbl)) return(numeric(0))
+            has <- grepl("@@\\d+", lbl, perl = TRUE)
+            out <- rep(NA_real_, length(lbl))
+            if (any(has)) {
+                out[has] <- as.numeric(sub("^.*@@(\\d+).*$", "\\1", lbl[has], perl = TRUE))
+            }
+            out
+        }
+        if (!is.null(phylo$node.label) && length(phylo$node.label) >= 1L) {
+            phylo$node.label[1L] <- gsub("(.*)\\{(\\d+)\\}", "\\1@@\\2", phylo$node.label[1L], perl = TRUE)
+            phylo$node.label[1L] <- gsub("(.*)\\[(\\d+)\\]", "\\1@@\\2", phylo$node.label[1L], perl = TRUE)
+        }
+        tip.edgeNum <- extract_tag(phylo$tip.label)
+        node.edgeNum <- if (is.null(phylo$node.label)) {
+            rep(NA_real_, Nnode(phylo))
+        } else {
+            extract_tag(phylo$node.label)
+        }
+        phylo$tip.label <- gsub("@@\\d+", "", phylo$tip.label, perl = TRUE)
+        if (!is.null(phylo$node.label)) {
+            phylo$node.label <- gsub("@@\\d+", "", phylo$node.label, perl = TRUE)
+            if (all(phylo$node.label == "")) {
+                phylo$node.label <- NULL
+            }
         }
 
         N <- getNodeNum(phylo)
-        edgeNum.df <- data.frame(node=1:N, edgeNum=c(tip.edgeNum, node.edgeNum))
-        ## root node is not encoded with edge number
-        edgeNum.df <- edgeNum.df[!is.na(edgeNum.df[,2]),]
+        edgeNum.df <- data.frame(node = seq_len(N), edgeNum = c(tip.edgeNum, node.edgeNum))
+        edgeNum.df <- edgeNum.df[!is.na(edgeNum.df[, 2L]), , drop = FALSE]
+        rownames(edgeNum.df) <- NULL
         attr(phylo, "edgeNum") <- edgeNum.df
     }
-
-    ## using :edge_length{edge_num} to match edge_num to node_num
-    ## this is not a good idea since there may exists identical edge_length.
-    ## but we can use it to verify our method.
-    ##
-    ## en.matches <- gregexpr(":[0-9\\.eE\\+\\-]+\\{\\d+\\}", tree.text)
-    ## matches <- en.matches[[1]]
-    ## match.pos <- as.numeric(matches)
-    ## match.len <- attr(matches, 'match.length')
-
-    ## edgeLN <- substring(tree.text, match.pos+1, match.pos+match.len-2)
-    ## edgeLN.df <- data.frame(length=as.numeric(gsub("\\{.+", "", edgeLN)),
-    ##                         edgeNum = as.numeric(gsub(".+\\{", "", edgeLN)))
-
-    ## xx <- merge(edgeLN.df, edgeNum.df, by.x="node", by.y="node")
 
     return(phylo)
 }
@@ -104,6 +110,9 @@ jplace_treetext_to_phylo <- function(tree.text) {
 ##' @author Guangchuang Yu
 edgeNum2nodeNum <- function(jp, edgeNum) {
     edges <- attr(jp@phylo, "edgeNum")
+    if (is.null(edges) || nrow(edges) == 0L) {
+        return(rep(NA_integer_, length(edgeNum)))
+    }
     edges$node[match(edgeNum, edges$edgeNum)]
 }
 
@@ -125,39 +134,6 @@ has.slot <- function(object, slotName) {
         return(FALSE)
     }
     .hasSlot(object, slotName)
-}
-
-build_new_labels <- function(tree){
-    node2label_old <- tree %>% as_tibble() %>% dplyr::select(c("node", "label")) %>%
-      suppressMessages() 
-    if (inherits(tree, "treedata")){
-        tree <- tree@phylo
-    }
-    tree$tip.label <- paste0("t", seq_len(Ntip(tree)))
-    tree$node.label <- paste0("n", seq_len(Nnode(tree)))
-    node2label_new <- tree %>% as_tibble() %>% dplyr::select(c("node", "label")) %>%
-       suppressMessages() 
-    old_and_new <- node2label_old %>% 
-                   dplyr::inner_join(node2label_new, by="node") %>%
-                   dplyr::rename(old="label.x", new="label.y") 
-    return (list(tree=tree, node2old_new_lab=old_and_new))
-}
-
-build_new_tree <- function(tree, node2old_new_lab){
-    # replace new label with old label
-    treeda <- tree %>% as_tibble()
-    treeda1 <- treeda %>%
-               dplyr::filter(.data$label %in% node2old_new_lab$new) %>%
-               suppressWarnings()
-    treeda2 <- treeda %>%
-               dplyr::filter(!(.data$label %in% node2old_new_lab$new)) %>%
-               suppressWarnings()
-    # original label
-    treeda1$label <- node2old_new_lab[match(treeda1$label, node2old_new_lab$new), "old"] %>%
-                     unlist(use.names=FALSE)
-    treeda <- rbind(treeda1, treeda2)
-    tree <- treeda[order(treeda$node),] %>% as.phylo() 
-    return (tree)
 }
 
 .rev.edge <- function(x, nodes, index){

@@ -57,19 +57,17 @@ mutation_states <- function(x, genes = NULL) {
         stop("some tip nodes were not found in the tree data", call. = FALSE)
     }
 
-    parse_one <- function(s) {
-        s <- trimws(as.character(s))
-        m <- regexec("^([A-Za-z\\-\\*])([0-9]+)([A-Za-z\\-\\*])$", s)
-        r <- regmatches(s, m)[[1]]
-        if (length(r) < 4) return(NULL)
-        data.frame(mutation = s, ref = r[2], position = as.integer(r[3]),
-                   alt = r[4], stringsAsFactors = FALSE)
-    }
+    ## Flatten all (row_index, gene, raw_mutation) triples without rbind
+    n_rows <- nrow(d)
+    chunk_cap <- 64L
+    chunk_rows <- vector("list", chunk_cap)
+    chunk_genes <- vector("list", chunk_cap)
+    chunk_muts <- vector("list", chunk_cap)
+    n_chunks <- 0L
 
-    node_records <- vector("list", nrow(d))
-    unparsed <- 0L
-    for (i in seq_len(nrow(d))) {
-        ba <- d$branch_attrs[[i]]
+    ba_col <- d$branch_attrs
+    for (i in seq_len(n_rows)) {
+        ba <- ba_col[[i]]
         if (is.null(ba) || is.null(ba$mutations)) next
         muts <- ba$mutations
         if (is.character(muts)) {
@@ -78,86 +76,249 @@ mutation_states <- function(x, genes = NULL) {
             next
         }
         gene_names <- names(muts)
-        if (is.null(gene_names)) gene_names <- rep("nuc", length(muts))
-        gene_names[!nzchar(gene_names)] <- "nuc"
+        if (is.null(gene_names)) {
+            gene_names <- rep.int("nuc", length(muts))
+        } else {
+            gene_names[!nzchar(gene_names)] <- "nuc"
+        }
         for (j in seq_along(muts)) {
             gene <- gene_names[j]
             if (!is.null(genes) && !gene %in% genes) next
             vals <- muts[[j]]
-            if (!length(vals)) next
-            parsed <- lapply(vals, parse_one)
-            ok <- !vapply(parsed, is.null, logical(1))
-            unparsed <- unparsed + sum(!ok)
-            if (any(ok)) {
-                rec <- do.call(rbind, parsed[ok])
-                rec$gene <- gene
-                node_records[[i]] <- rbind(node_records[[i]], rec)
+            nv <- length(vals)
+            if (nv == 0L) next
+            n_chunks <- n_chunks + 1L
+            if (n_chunks > chunk_cap) {
+                chunk_cap <- chunk_cap * 2L
+                length(chunk_rows) <- chunk_cap
+                length(chunk_genes) <- chunk_cap
+                length(chunk_muts) <- chunk_cap
             }
+            chunk_rows[[n_chunks]] <- rep.int(i, nv)
+            chunk_genes[[n_chunks]] <- rep.int(gene, nv)
+            chunk_muts[[n_chunks]] <- as.character(vals)
         }
     }
-    if (unparsed > 0) {
+
+    empty_tbl <- function() {
+        tibble::tibble(label = character(), gene = character(),
+                       position = integer(), reference = character(),
+                       state = character())
+    }
+    if (n_chunks == 0L) {
+        return(empty_tbl())
+    }
+
+    seq_c <- seq_len(n_chunks)
+    rec_row <- unlist(chunk_rows[seq_c], use.names = FALSE)
+    rec_gene <- unlist(chunk_genes[seq_c], use.names = FALSE)
+    rec_raw <- trimws(unlist(chunk_muts[seq_c], use.names = FALSE))
+
+    u_raw <- unique(rec_raw)
+    u_ok <- !is.na(u_raw) & grepl("^[A-Za-z\\-\\*][0-9]+[A-Za-z\\-\\*]$", u_raw, perl = TRUE)
+    m_raw <- match(rec_raw, u_raw)
+    ok_vec <- u_ok[m_raw]
+    unparsed <- sum(!ok_vec)
+    if (unparsed > 0L) {
         warning(unparsed, " mutation string(s) could not be parsed and were ignored",
                 call. = FALSE)
     }
-    all_rec <- do.call(rbind, node_records)
-    if (is.null(all_rec) || !nrow(all_rec)) {
-        return(tibble::tibble(label = character(), gene = character(),
-                              position = integer(), reference = character(),
-                              state = character()))
-    }
-    all_rec$site <- paste(all_rec$gene, all_rec$position, sep = ":")
-    for (i in seq_len(nrow(d))) {
-        if (!is.null(node_records[[i]])) {
-            node_records[[i]]$site <- paste(node_records[[i]]$gene,
-                                            node_records[[i]]$position,
-                                            sep = ":")
-        }
+    if (!any(ok_vec)) {
+        return(empty_tbl())
     }
 
-    ref_tab <- stats::aggregate(list(n = rep(1L, nrow(all_rec))),
-                                by = list(site = all_rec$site,
-                                          ref = all_rec$ref), FUN = sum)
-    ref_tab <- ref_tab[order(ref_tab$site, -ref_tab$n), , drop = FALSE]
-    refs <- ref_tab[!duplicated(ref_tab$site), , drop = FALSE]
-    ref_map <- stats::setNames(refs$ref, refs$site)
+    u_valid <- u_raw[u_ok]
+    nch <- nchar(u_valid)
+    u_ref <- substr(u_valid, 1L, 1L)
+    u_pos <- as.integer(substr(u_valid, 2L, nch - 1L))
+    u_alt <- substr(u_valid, nch, nch)
 
-    sites <- unique(all_rec[, c("gene", "position", "site"), drop = FALSE])
-    sites$reference <- unname(ref_map[sites$site])
-    sites <- sites[order(sites$gene, sites$position), , drop = FALSE]
+    v_map <- integer(length(u_raw))
+    v_map[u_ok] <- seq_along(u_valid)
+    vid <- v_map[m_raw[ok_vec]]
+
+    rec_row <- rec_row[ok_vec]
+    rec_gene <- rec_gene[ok_vec]
+    rec_ref <- u_ref[vid]
+    rec_pos <- u_pos[vid]
+    rec_alt <- u_alt[vid]
+    rec_site <- paste(rec_gene, rec_pos, sep = ":")
+
+    ## Determine majority reference allele per site (breaking ties alphabetically by ref, matching aggregate)
+    sr_key <- paste(rec_site, rec_ref, sep = "\r")
+    u_sr <- unique(sr_key)
+    sr_counts <- tabulate(match(sr_key, u_sr), nbins = length(u_sr))
+    first_sr <- match(u_sr, sr_key)
+    sr_site <- rec_site[first_sr]
+    sr_ref <- rec_ref[first_sr]
+    ord_sr <- order(sr_site, -sr_counts, sr_ref)
+    sr_site <- sr_site[ord_sr]
+    sr_ref <- sr_ref[ord_sr]
+    keep_sr <- !duplicated(sr_site)
+    ref_sites <- sr_site[keep_sr]
+    ref_alleles <- sr_ref[keep_sr]
+
+    ## Unique sites ordered by (gene, position)
+    u_site_idx <- which(!duplicated(rec_site))
+    sites_gene <- rec_gene[u_site_idx]
+    sites_pos <- rec_pos[u_site_idx]
+    sites_key <- rec_site[u_site_idx]
+    ord_sites <- order(sites_gene, sites_pos)
+    sites_gene <- sites_gene[ord_sites]
+    sites_pos <- sites_pos[ord_sites]
+    sites_key <- sites_key[ord_sites]
+    sites_ref <- ref_alleles[match(sites_key, ref_sites)]
+
+    n_sites <- length(sites_key)
+    rec_site_id <- match(rec_site, sites_key)
+
+    ## Index per-node mutations in flat CSR layout
+    ord_node <- order(rec_row)
+    csr_rows <- rec_row[ord_node]
+    csr_site <- rec_site_id[ord_node]
+    csr_alt <- rec_alt[ord_node]
+    node_counts <- tabulate(csr_rows, nbins = n_rows)
+    node_end <- cumsum(node_counts)
+    node_start <- node_end - node_counts + 1L
+
+    ## Map tree rows to tip indices (a row may appear >= 1 time in tip_nodes)
+    n_tips <- length(tip_nodes)
+    tips_at_row <- split(seq_len(n_tips), row_of_node)
+    has_tip_at_row <- logical(n_rows)
+    has_tip_at_row[as.integer(names(tips_at_row))] <- TRUE
 
     parent_row <- match(d$parent, d$node)
-    path_rows <- function(start) {
-        out <- integer(0)
-        k <- start
-        repeat {
-            out <- c(out, k)
-            pk <- parent_row[k]
-            if (is.na(pk) || pk == k) break
-            k <- pk
-            if (length(out) > nrow(d) + 1L) break
-        }
-        rev(out)
+    is_root <- is.na(parent_row) | parent_row == seq_len(n_rows)
+    non_root <- which(!is_root)
+    children_of <- vector("list", n_rows)
+    if (length(non_root) > 0L) {
+        ch_split <- split(non_root, parent_row[non_root])
+        children_of[as.integer(names(ch_split))] <- ch_split
     }
 
-    site_ids <- sites$site
-    res <- vector("list", length(tip_nodes))
-    for (i in seq_along(tip_nodes)) {
-        state <- ref_map[site_ids]
-        path <- path_rows(row_of_node[i])
-        for (ri in path) {
-            rec <- node_records[[ri]]
-            if (!is.null(rec)) {
-                state[rec$site] <- rec$alt
+    tip_state_mat <- matrix(NA_character_, nrow = n_sites, ncol = n_tips)
+    visited_tip <- logical(n_tips)
+
+    roots <- which(is_root)
+    if (length(roots) > 0L) {
+        cur_state <- sites_ref
+        st_cap <- max(64L, n_rows * 2L)
+        st_row <- integer(st_cap)
+        st_stage <- integer(st_cap)
+        st_undo_n <- integer(st_cap)
+        sp <- 0L
+
+        undo_cap <- max(64L, length(csr_site))
+        undo_site <- integer(undo_cap)
+        undo_prev <- character(undo_cap)
+        up <- 0L
+
+        visited_row <- logical(n_rows)
+        for (r in rev(roots)) {
+            sp <- sp + 1L
+            st_row[sp] <- r
+            st_stage[sp] <- 0L
+        }
+
+        while (sp > 0L) {
+            ri <- st_row[sp]
+            stg <- st_stage[sp]
+            n_un <- st_undo_n[sp]
+            sp <- sp - 1L
+
+            if (stg == 1L) {
+                if (n_un > 0L) {
+                    for (u in seq.int(up, up - n_un + 1L, by = -1L)) {
+                        cur_state[undo_site[u]] <- undo_prev[u]
+                    }
+                    up <- up - n_un
+                }
+                next
+            }
+
+            if (visited_row[ri]) next
+            visited_row[ri] <- TRUE
+
+            cnt <- node_counts[ri]
+            if (cnt > 0L) {
+                idx_rng <- node_start[ri]:node_end[ri]
+                if (up + cnt > undo_cap) {
+                    while (up + cnt > undo_cap) undo_cap <- undo_cap * 2L
+                    length(undo_site) <- undo_cap
+                    length(undo_prev) <- undo_cap
+                }
+                for (m_i in idx_rng) {
+                    sid <- csr_site[m_i]
+                    up <- up + 1L
+                    undo_site[up] <- sid
+                    undo_prev[up] <- cur_state[sid]
+                    cur_state[sid] <- csr_alt[m_i]
+                }
+            }
+
+            if (has_tip_at_row[ri]) {
+                t_idxs <- tips_at_row[[as.character(ri)]]
+                tip_state_mat[, t_idxs] <- cur_state
+                visited_tip[t_idxs] <- TRUE
+            }
+
+            sp <- sp + 1L
+            if (sp > st_cap) {
+                st_cap <- st_cap * 2L
+                length(st_row) <- st_cap
+                length(st_stage) <- st_cap
+                length(st_undo_n) <- st_cap
+            }
+            st_row[sp] <- ri
+            st_stage[sp] <- 1L
+            st_undo_n[sp] <- cnt
+
+            kids <- children_of[[ri]]
+            nk <- length(kids)
+            if (nk > 0L) {
+                if (sp + nk > st_cap) {
+                    while (sp + nk > st_cap) st_cap <- st_cap * 2L
+                    length(st_row) <- st_cap
+                    length(st_stage) <- st_cap
+                    length(st_undo_n) <- st_cap
+                }
+                for (k_i in seq.int(nk, 1L, by = -1L)) {
+                    sp <- sp + 1L
+                    st_row[sp] <- kids[k_i]
+                    st_stage[sp] <- 0L
+                    st_undo_n[sp] <- 0L
+                }
             }
         }
-        res[[i]] <- data.frame(
-            label = tip_labels[i],
-            gene = sites$gene,
-            position = sites$position,
-            reference = sites$reference,
-            state = unname(state[site_ids]),
-            stringsAsFactors = FALSE
-        )
     }
-    tibble::as_tibble(do.call(rbind, res))
+
+    ## Fallback only for cyclic/rootless data.frame components
+    if (!all(visited_tip)) {
+        for (i in which(!visited_tip)) {
+            st <- sites_ref
+            path <- integer(0)
+            k <- row_of_node[i]
+            repeat {
+                path <- c(path, k)
+                pk <- parent_row[k]
+                if (is.na(pk) || pk == k || length(path) > n_rows + 1L) break
+                k <- pk
+            }
+            for (ri in rev(path)) {
+                if (node_counts[ri] > 0L) {
+                    idx_rng <- node_start[ri]:node_end[ri]
+                    st[csr_site[idx_rng]] <- csr_alt[idx_rng]
+                }
+            }
+            tip_state_mat[, i] <- st
+        }
+    }
+
+    tibble::tibble(
+        label = rep(tip_labels, each = n_sites),
+        gene = rep.int(sites_gene, n_tips),
+        position = rep.int(sites_pos, n_tips),
+        reference = rep.int(sites_ref, n_tips),
+        state = as.vector(tip_state_mat)
+    )
 }
