@@ -55,6 +55,17 @@ as.treedata.ggtree <- function(tree, ...) {
 ##' @method as.treedata tbl_df
 ##' @export
 as.treedata.tbl_df <- function(tree, branch.length, label, ...) {
+    ## A tbl_df that still carries tidytree provenance attributes (group
+    ## columns marker or annotation metadata) lost its tbl_tree class along
+    ## the way (e.g. through dplyr verbs that drop the subclass). Reclass
+    ## and redispatch so grouping/annotation semantics are preserved
+    ## instead of degrading group factors to plain annotation columns.
+    if (!inherits(tree, "tbl_tree") &&
+        (!is.null(attr(tree, ".tidytree_group_cols", exact = TRUE)) ||
+         !is.null(attr(tree, ".tidytree_annotation_meta", exact = TRUE)))) {
+        class(tree) <- c("tbl_tree", class(tree))
+        return(as.treedata(tree, ...))
+    }
     edgelist <- as_tibble(data.frame(tree))
     branch.length <- rlang::enquo(branch.length)
     label <- rlang::enquo(label)

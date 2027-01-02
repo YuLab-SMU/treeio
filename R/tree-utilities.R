@@ -46,9 +46,9 @@ nodeIds <- function(tree, internal.only=TRUE) {
 ##' @examples
 ##' getNodeNum(rtree(30))
 ##' @author Guangchuang Yu
-getNodeNum <- function(tree) {
-    Nnode(tree, internal.only=FALSE)
-}
+## Re-export tidytree's implementation so treeio keeps its historical
+## getNodeNum()/Nnode2() exports without maintaining a second copy.
+getNodeNum <- tidytree::getNodeNum
 
 ##' @rdname getNodeNum
 ##' @export
@@ -95,11 +95,4 @@ getNodeName <- function(tr) {
     nodeName <- c(tr$tip.label, nl)
     return(nodeName)
 }
-
-
-.extract_annotda.treedata <- getFromNamespace('.extract_annotda.treedata', 'tidytree')
-
-.internal_nest <- getFromNamespace('.internal_nest', 'tidytree')
-
-.update.td.join <- getFromNamespace('.update.td.join', 'tidytree')
 

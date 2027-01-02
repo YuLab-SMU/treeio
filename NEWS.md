@@ -1,4 +1,8 @@
-# treeio 1.39.1.009
+# treeio 1.39.1.010
++ `is.tree()` and `set_branch_length()` are now exported so downstream packages (ggtree) can use them without `getFromNamespace()`; `getNodeNum()` is now a re-export of `tidytree::getNodeNum()` (2027-01-02, Sat)
++ `as.treedata.tbl_df()` re-dispatches tables that still carry tidytree provenance attributes (`.tidytree_group_cols`/`.tidytree_annotation_meta`) but lost the `tbl_tree` class, preserving grouping semantics instead of degrading group columns to plain annotations (2027-01-02, Sat)
++ drop dead reroot helpers (`reroot-utilities.R`, `build_new_labels()`/`build_new_tree()` copies) and unused `getFromNamespace()` bindings to tidytree internals (2027-01-02, Sat)
++ require R >= 4.1.0 (the code uses `\()` and `|>`) and tidytree >= 0.5.0.001 (`as.tidynetwork()`/`tidynetwork`) (2027-01-02, Sat)
 + `read_enewick()` validates malformed input (empty clades, missing or invalid branch lengths, trailing content) and `write_enewick()` quotes labels that need quoting, preserves hybrid labels and supports hybrid tips, so eNewick round-trips (2027-01-02, Sat)
 + eNewick `[&gamma=...]` annotations are only recognised when the key is exactly `gamma` (2027-01-02, Sat)
 + `as.evonet()` no longer leaves `NA` node labels that `ape::write.evonet()` writes as the literal `NA`; `as.tidynetwork()` and `as.evonet()` are re-exported (2027-01-02, Sat)

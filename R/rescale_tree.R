@@ -1,4 +1,11 @@
-
+##' Set branch lengths of a tree object from an annotation column
+##'
+##' @param tree_object tree object
+##' @param branch.length one of `"branch.length"` (keep the existing branch
+##'   lengths), `"none"` (drop them), or the name of a numeric annotation
+##'   column of `tree_object` to use as branch lengths
+##' @return updated tree object
+##' @export
 ##' @importFrom tidytree get_tree_data
 set_branch_length <- function(tree_object, branch.length) {
     if (branch.length == "branch.length") {
