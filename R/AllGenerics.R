@@ -13,20 +13,3 @@ get.placements <- function(tree, ...) {
 }
 
 
-##' access tree text (newick text) from tree object
-##'
-##'
-##' @docType methods
-##' @name get.treetext
-##' @rdname get.treetext-methods
-##' @title get.treetext method
-##' @param object treedata object
-##' @param ... additional parameter
-##' @return phylo object
-##' @importFrom methods setGeneric
-##' @export
-setGeneric(
-    name = "get.treetext",
-    def = function(object, ...)
-        standardGeneric("get.treetext")
-)

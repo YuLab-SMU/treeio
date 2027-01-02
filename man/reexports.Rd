@@ -19,6 +19,7 @@
 \alias{\%<>\%}
 \alias{get.fields}
 \alias{get.data}
+\alias{get.treetext}
 \alias{as.treedata}
 \alias{as.tidynetwork}
 \alias{as.evonet}
@@ -54,6 +55,6 @@ below to see their documentation.
 
   \item{tibble}{\code{\link[tibble:as_tibble]{as_tibble()}}, \code{\link[tibble:tibble]{tibble()}}}
 
-  \item{tidytree}{\code{\link[tidytree:ancestor]{ancestor()}}, \code{\link[tidytree:as.phylo]{as.phylo}}, \code{\link[tidytree:as.tidynetwork]{as.tidynetwork()}}, \code{\link[tidytree:as.treedata]{as.treedata()}}, \code{\link[tidytree:child]{child()}}, \code{\link[tidytree:drop.tip]{drop.tip()}}, \code{\link[tidytree:get.data]{get.data()}}, \code{\link[tidytree:get.fields]{get.fields()}}, \code{\link[tidytree:isTip]{isTip()}}, \code{\link[tidytree:MRCA]{MRCA()}}, \code{\link[tidytree:nodeid]{nodeid()}}, \code{\link[tidytree:nodelab]{nodelab()}}, \code{\link[tidytree:offspring]{offspring()}}, \code{\link[tidytree:parent]{parent()}}, \code{\link[tidytree:rootnode]{rootnode()}}, \code{\link[tidytree:treedata]{treedata()}}}
+  \item{tidytree}{\code{\link[tidytree:ancestor]{ancestor()}}, \code{\link[tidytree:as.phylo]{as.phylo}}, \code{\link[tidytree:as.tidynetwork]{as.tidynetwork()}}, \code{\link[tidytree:as.treedata]{as.treedata()}}, \code{\link[tidytree:child]{child()}}, \code{\link[tidytree:drop.tip]{drop.tip}}, \code{\link[tidytree:get.data]{get.data()}}, \code{\link[tidytree:get.fields]{get.fields()}}, \code{\link[tidytree:get.treetext]{get.treetext()}}, \code{\link[tidytree:isTip]{isTip()}}, \code{\link[tidytree:MRCA]{MRCA()}}, \code{\link[tidytree:nodeid]{nodeid()}}, \code{\link[tidytree:nodelab]{nodelab()}}, \code{\link[tidytree:offspring]{offspring()}}, \code{\link[tidytree:parent]{parent()}}, \code{\link[tidytree:rootnode]{rootnode()}}, \code{\link[tidytree:treedata]{treedata()}}}
 }}
 

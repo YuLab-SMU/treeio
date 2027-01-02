@@ -16,6 +16,10 @@ tidytree::get.fields
 ##' @importFrom tidytree get.data
 ##' @export
 tidytree::get.data
+
+##' @importFrom tidytree get.treetext
+##' @export
+tidytree::get.treetext
  
 ##' @importFrom tidytree as.treedata
 ##' @export

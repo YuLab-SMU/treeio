@@ -175,7 +175,6 @@ importFrom(methods,
   is,
   missingArg,
   new,
-  setGeneric,
   slot
 )
 importFrom(parallel,mclapply)
@@ -204,6 +203,7 @@ importFrom(tidytree,
   drop.tip,
   get.data,
   get.fields,
+  get.treetext,
   get_tree_data,
   isTip,
   nodeid,

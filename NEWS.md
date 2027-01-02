@@ -1,4 +1,6 @@
-# treeio 1.39.1.010
+# treeio 1.39.1.011
+
++ `get.treetext()` is now a re-export of `tidytree::get.treetext()`; the duplicate `setGeneric()` definition in treeio is removed (S4 generics are name-registered globally, so both definitions already resolved to the same generic — this only removes the redundant code) (2027-01-02, Sat)
 + `is.tree()` and `set_branch_length()` are now exported so downstream packages (ggtree) can use them without `getFromNamespace()`; `getNodeNum()` is now a re-export of `tidytree::getNodeNum()` (2027-01-02, Sat)
 + `as.treedata.tbl_df()` re-dispatches tables that still carry tidytree provenance attributes (`.tidytree_group_cols`/`.tidytree_annotation_meta`) but lost the `tbl_tree` class, preserving grouping semantics instead of degrading group columns to plain annotations (2027-01-02, Sat)
 + drop dead reroot helpers (`reroot-utilities.R`, `build_new_labels()`/`build_new_tree()` copies) and unused `getFromNamespace()` bindings to tidytree internals (2027-01-02, Sat)
