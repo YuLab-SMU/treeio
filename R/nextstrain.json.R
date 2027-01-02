@@ -27,17 +27,30 @@ read.nextstrain.json <- function(x, branch.length = c("div", "num_date")) {
     }
     dt <- parser_children(tree)
 
-    if (!branch.length %in% colnames(dt)) {
-        alternative <- setdiff(c("div", "num_date"), branch.length)
-        alternative <- alternative[alternative %in% colnames(dt)]
-        if (length(alternative)) {
-            branch.length <- alternative[1]
-        } else {
-            stop("the JSON tree has neither a `div` nor a `num_date` node attribute")
+    ## prefer the requested attribute, but fall back to the other one when
+    ## the requested attribute is missing (or has missing values) on nodes
+    metric <- NULL
+    candidates <- unique(c(branch.length,
+                           setdiff(c("div", "num_date"), branch.length)))
+    for (cand in candidates) {
+        if (!cand %in% colnames(dt)) next
+        v <- suppressWarnings(as.numeric(dt[[cand]]))
+        if (all(!is.na(v))) {
+            metric <- v
+            break
         }
     }
+    if (is.null(metric)) {
+        available <- candidates[candidates %in% colnames(dt)]
+        if (!length(available)) {
+            stop("the JSON tree has neither a `div` nor a `num_date` node attribute")
+        }
+        metric <- suppressWarnings(as.numeric(dt[[available[1L]]]))
+        warning("the `", available[1L], "` node attribute is missing on ",
+                sum(is.na(metric)), " node(s); branch lengths will be NA there",
+                call. = FALSE)
+    }
 
-    metric <- as.numeric(dt[[branch.length]])
     parent.index <- match(dt$parentID, dt$NodeID)
     dt$branch.length <- metric - metric[parent.index]
     dt$branch.length[dt$NodeID == dt$parentID] <- 0
@@ -92,39 +105,64 @@ parser_children <- function(x) {
     }
     walk(x, 1L)
 
-    ## the attributes of a node are unlisted, a node with a character
-    ## attribute turns all of its numeric attributes into characters and
-    ## bind_rows() refuses to combine the two, #126
-    dat <- lapply(id$data, function(d){
-        dplyr::mutate_if(d, check_num, as.numeric)
-    }) |> dplyr::bind_rows()
-    return(dat)
+    .bind_node_rows(id$data)
 }
 
-check_num <- function(x){
-    is_numeric(x) && is.character(x)
+## bind per-node attribute tibbles; if the same attribute has incompatible
+## types across nodes (e.g. a numeric value in one node and a character value
+## in another) fall back to character for that non-list column
+.bind_node_rows <- function(rows) {
+    if (!length(rows)) return(tibble::tibble())
+    if (length(rows) == 1L) return(rows[[1L]])
+    all_cols <- unique(unlist(lapply(rows, names), use.names = FALSE))
+    list_cols <- all_cols[vapply(all_cols, function(cl) {
+        any(vapply(rows, function(r) is.list(r[[cl]]), logical(1)))
+    }, logical(1))]
+    rows <- lapply(rows, function(r) {
+        miss <- setdiff(all_cols, names(r))
+        for (m in miss) {
+            if (m %in% list_cols) {
+                r[[m]] <- list(NULL)
+            } else {
+                r[[m]] <- NA
+            }
+        }
+        r[all_cols]
+    })
+    out <- tryCatch(dplyr::bind_rows(rows), error = function(e) NULL)
+    if (!is.null(out)) return(out)
+    rows <- lapply(rows, function(r) {
+        for (nm in names(r)) {
+            if (nm %in% list_cols) next
+            r[[nm]] <- as.character(r[[nm]])
+        }
+        r
+    })
+    dplyr::bind_rows(rows)
 }
 
 extract_node_attrs <- function(x, id, isTip, parent){
+    raw_attrs <- NULL
     if ('node_attrs' %in% names(x)){
-        res <- build_node_attrs(x[['node_attrs']])
+        raw_attrs <- x[['node_attrs']]
     }else if('attr' %in% names(x)){
-        res <- build_node_attrs(x[['attr']])
-    }else{
-        res <- tibble::tibble()
+        raw_attrs <- x[['attr']]
     }
+    res <- build_node_attrs(raw_attrs)
     if (nrow(res) == 0) {
         res <- tibble::tibble(.dummy = NA)
     }
     if ('name' %in% names(x)){
-        res$name <- x[['name']]
+        res$name <- as.character(x[['name']])
     }else if('strain' %in% names(x)){
-        res$name <- x[['strain']]
+        res$name <- as.character(x[['strain']])
     }
     res$parentID <- parent
     res$NodeID <- id
     res$isTip <- isTip
     res$branch_attrs <- list(clean_branch_attrs(x[['branch_attrs']]))
+    res$node_attrs <- list(if (is.null(raw_attrs) || length(raw_attrs) == 0)
+                               NULL else raw_attrs)
     if ('.dummy' %in% colnames(res)) {
         res$.dummy <- NULL
     }
@@ -132,16 +170,41 @@ extract_node_attrs <- function(x, id, isTip, parent){
 }
 
 build_node_attrs <- function(x){
-    if (length(x) == 0) {
+    if (!is.list(x) || length(x) == 0) {
         return(tibble::tibble())
     }
-    x <- unlist(x)
-    if (length(x) == 0) {
+    nms <- names(x)
+    if (is.null(nms)) {
         return(tibble::tibble())
     }
-    index <- grepl('\\.value$', names(x))
-    names(x)[index] <- gsub('\\.value$', '', names(x)[index])
-    tibble::as_tibble(as.list(x))
+    keep <- nzchar(nms)
+    if (!any(keep)) {
+        return(tibble::tibble())
+    }
+    x <- x[keep]
+    nms <- nms[keep]
+    ## each top-level attribute becomes one column holding the scalar
+    ## `value` (v2) or the value itself (v1); nested fields stay in the
+    ## raw `node_attrs` list column
+    cols <- vector("list", length(x))
+    names(cols) <- nms
+    for (j in seq_along(x)) {
+        v <- x[[j]]
+        if (is.list(v) && "value" %in% names(v)) {
+            val <- v[["value"]]
+            if (is.list(val)) val <- unlist(val, use.names = FALSE)
+        } else if (is.list(v)) {
+            val <- NA
+        } else {
+            val <- v
+        }
+        if (length(val) == 1L && is.atomic(val)) {
+            cols[[j]] <- val
+        } else {
+            cols[[j]] <- NA
+        }
+    }
+    tibble::as_tibble(cols)
 }
 
 clean_branch_attrs <- function(ba) {
@@ -204,24 +267,29 @@ write.nextstrain.json <- function(x, file = "", meta = NULL) {
     ## divergence values are cumulative branch lengths, as in Auspice JSON
     if (!"div" %in% colnames(d)) {
         d$div <- NA_real_
-        d$div[root.index] <- 0
+    }
+    if (anyNA(d$div)) {
+        if (is.na(d$div[root.index])) d$div[root.index] <- 0
+        bl <- if ("branch.length" %in% colnames(d)) d$branch.length
+              else rep(0, nrow(d))
+        bl[is.na(bl)] <- 0
         queue <- root.index
         while (length(queue)) {
             i <- queue[1]
             queue <- queue[-1]
             children <- kids[[as.character(d$node[i])]]
             if (is.null(children)) next
-            bl <- if ("branch.length" %in% colnames(d)) d$branch.length else 0
             for (j in children) {
-                d$div[j] <- d$div[i] + bl[j]
+                if (is.na(d$div[j])) d$div[j] <- d$div[i] + bl[j]
                 queue <- c(queue, j)
             }
         }
+        d$div[is.na(d$div)] <- 0
     }
 
     structural <- c("node", "parent", "branch.length", "label", "isTip",
                     "x", "y", "branch", "angle", ".panel", "branch_attrs",
-                    "mutations")
+                    "mutations", "node_attrs")
     attr_cols <- setdiff(colnames(d), structural)
     attr_cols <- attr_cols[!vapply(d[attr_cols], is.list, logical(1))]
 
@@ -229,7 +297,15 @@ write.nextstrain.json <- function(x, file = "", meta = NULL) {
         if (is.null(ba) || is.null(ba$mutations)) return(ba)
         mut <- ba$mutations
         if (is.list(mut)) {
-            ba$mutations <- lapply(mut, function(z) I(as.character(z)))
+            nm <- names(mut)
+            if (is.null(nm) || all(!nzchar(nm))) {
+                ## v1 flat array of mutations
+                ba$mutations <- I(as.character(unlist(mut, use.names = FALSE)))
+            } else {
+                ## v2 gene dictionary of mutation arrays
+                ba$mutations <- lapply(mut, function(z)
+                    I(as.character(unlist(z, use.names = FALSE))))
+            }
         } else {
             ba$mutations <- I(as.character(mut))
         }
@@ -242,12 +318,28 @@ write.nextstrain.json <- function(x, file = "", meta = NULL) {
             name <- paste0("NODE_", sprintf("%07d", d$node[i] - 1L))
         }
         attrs <- list()
+        ## start from the raw node_attrs read from JSON so nested fields
+        ## (e.g. num_date.confidence) survive the round-trip
+        if ("node_attrs" %in% colnames(d) && is.list(d$node_attrs)) {
+            raw <- d$node_attrs[[i]]
+            if (is.list(raw) && length(raw)) {
+                for (nm in names(raw)) {
+                    rv <- raw[[nm]]
+                    if (!is.null(rv)) attrs[[nm]] <- rv
+                }
+            }
+        }
         for (col in attr_cols) {
             v <- d[[col]][i]
             if (length(v) == 0 || is.na(v)) next
             if (is.factor(v)) v <- as.character(v)
-            attrs[[col]] <- list(value = v)
+            if (is.list(attrs[[col]])) {
+                attrs[[col]][["value"]] <- v
+            } else {
+                attrs[[col]] <- list(value = v)
+            }
         }
+        if (!length(attrs)) attrs <- structure(list(), names = character(0))
         res <- list(name = name, node_attrs = attrs)
 
         ba <- NULL

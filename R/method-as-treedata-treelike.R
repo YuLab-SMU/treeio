@@ -86,8 +86,19 @@ as.treedata.linkage <- function(tree, hang = 0.1, ...) {
 ##' @rdname as.treedata-treelike
 ##' @method as.treedata dendro
 ##' @export
-as.treedata.dendro <- function(tree, ...) {
-    as.treedata.phylo(as.phylo.dendro(tree))
+as.treedata.dendro <- function(tree, hang = 0.1, ...) {
+    if (is.null(hang)) hang <- 0
+    phylo <- as.phylo.dendro(tree)
+    if (hang > 0) {
+        d <- ape::node.depth.edgelength(phylo)
+        total <- max(d)
+        ntip <- length(phylo$tip.label)
+        tip_parent <- phylo$edge[match(seq_len(ntip), phylo$edge[, 2L]), 1L]
+        parent_height <- total - d[tip_parent]
+        attr(phylo, "tip.edge.len") <- hang * total - parent_height
+    }
+    attr(phylo, "bl_scale") <- "hclust_height"
+    new("treedata", phylo = phylo)
 }
 
 ## rpart ---------------------------------------------------------------------
@@ -136,6 +147,7 @@ as.treedata.dendro <- function(tree, ...) {
     }
     tip_label <- paste0(as.character(prediction[leaf_rows]),
                         " (n=", frame$n[leaf_rows], ")")
+    tip_label <- make.unique(tip_label)
     split_label <- rep("<leaf>", nrow(frame))
     lab <- labels(object, collapse = FALSE, minlength = 0L)
     split_label[split_rows] <- .format_decision_tree_rule(paste0(
@@ -308,6 +320,7 @@ as.treedata.rpart <- function(tree, ...) {
                   phylo_node[as.character(rows$id[edge_rows])])
 
     tip_label <- .party_tip_label(prediction[leaf_idx], n[leaf_idx])
+    tip_label <- make.unique(tip_label)
     tree <- structure(
         list(
             edge = edge,

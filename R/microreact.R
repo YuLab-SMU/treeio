@@ -7,6 +7,72 @@
     nms[1]
 }
 
+## mirror the label sanitising done by ape::write.tree() so the metadata IDs
+## agree with the tip labels actually written to the Newick file
+.microreact_clean_label <- function(x) {
+    x <- gsub("^[[:space:]\\(]+", "", x)
+    x <- gsub("[[:space:]\\)]+$", "", x)
+    x <- gsub("[[:space:]]", "_", x)
+    x <- gsub("[,:;]", "-", x)
+    x <- gsub("[\\(\\)]", "-", x)
+    x
+}
+
+## parse a date column without the surprising defaults of as.Date():
+## numeric values are decimal years (as in Nextstrain's num_date),
+## characters accept ISO dates, ISO month/year precision and m/d/Y
+.microreact_as_date <- function(x) {
+    if (inherits(x, "Date")) return(x)
+    if (inherits(x, "POSIXt")) return(as.Date(x))
+    if (is.numeric(x)) {
+        out <- rep(as.Date(NA), length(x))
+        keep <- !is.na(x)
+        if (any(keep)) {
+            if (any(x[keep] < 1000 | x[keep] > 9999)) {
+                stop("date column contains values that are not 4-digit years",
+                     call. = FALSE)
+            }
+            yr <- floor(x[keep])
+            start <- as.Date(sprintf("%04d-01-01", as.integer(yr)))
+            frac <- x[keep] - yr
+            out[keep] <- start + as.integer(round(frac * 365.25))
+        }
+        return(out)
+    }
+    x <- as.character(x)
+    out <- rep(as.Date(NA), length(x))
+    todo <- !is.na(x) & nzchar(trimws(x))
+    parse_one <- function(s) {
+        s <- trimws(s)
+        if (grepl("^\\d{4}-\\d{2}-\\d{2}$", s))
+            return(as.Date(s, format = "%Y-%m-%d"))
+        if (grepl("^\\d{4}/\\d{2}/\\d{2}$", s))
+            return(as.Date(s, format = "%Y/%m/%d"))
+        if (grepl("^\\d{4}-\\d{2}$", s))
+            return(as.Date(paste0(s, "-01"), format = "%Y-%m-%d"))
+        if (grepl("^\\d{4}$", s))
+            return(as.Date(paste0(s, "-01-01"), format = "%Y-%m-%d"))
+        if (grepl("^\\d{8}$", s))
+            return(as.Date(s, format = "%Y%m%d"))
+        if (grepl("^\\d{1,2}/\\d{1,2}/\\d{4}$", s))
+            return(as.Date(s, format = "%m/%d/%Y"))
+        if (grepl("^\\d{1,2}-\\d{1,2}-\\d{4}$", s))
+            return(as.Date(s, format = "%m-%d-%Y"))
+        as.Date(NA)
+    }
+    if (any(todo)) {
+        vals <- vapply(x[todo], function(s) as.numeric(parse_one(s)),
+                       numeric(1))
+        out[todo] <- as.Date(vals, origin = "1970-01-01")
+        if (anyNA(vals)) {
+            warning(sum(is.na(vals)),
+                    " date value(s) could not be parsed and are set to NA",
+                    call. = FALSE)
+        }
+    }
+    out
+}
+
 #' Write Microreact upload files
 #'
 #' Writes a Newick tree and a tab-separated metadata table that can be
@@ -54,6 +120,7 @@ write.microreact <- function(x, file, metadata = NULL, lat = NULL, lon = NULL,
         index <- match(tips, d$label)
         src <- d[index, setdiff(colnames(d), structural), drop = FALSE]
         src <- src[, !vapply(src, is.list, logical(1)), drop = FALSE]
+        src <- src[, setdiff(colnames(src), "ID"), drop = FALSE]
     } else {
         if (!is.data.frame(metadata)) {
             stop("`metadata` should be a data frame", call. = FALSE)
@@ -62,6 +129,7 @@ write.microreact <- function(x, file, metadata = NULL, lat = NULL, lon = NULL,
         index <- match(tips, as.character(metadata[[idcol]]))
         src <- metadata[index, setdiff(colnames(metadata), idcol), drop = FALSE]
         src <- src[, !vapply(src, is.list, logical(1)), drop = FALSE]
+        src <- src[, setdiff(colnames(src), "ID"), drop = FALSE]
     }
     if (anyNA(index)) {
         warning(sum(is.na(index)), " tip(s) have no metadata", call. = FALSE)
@@ -88,8 +156,10 @@ write.microreact <- function(x, file, metadata = NULL, lat = NULL, lon = NULL,
         stop("date column not found: ", date, call. = FALSE)
     }
 
-    out <- data.frame(ID = tips, check.names = FALSE, stringsAsFactors = FALSE)
-    for (col in setdiff(nms, c(lat, lon, date))) {
+    out_ids <- .microreact_clean_label(tips)
+    out <- data.frame(ID = out_ids, check.names = FALSE,
+                      stringsAsFactors = FALSE)
+    for (col in setdiff(nms, c(lat, lon, date, "ID"))) {
         v <- src[[col]]
         if (is.factor(v)) v <- as.character(v)
         out[[col]] <- v
@@ -97,7 +167,7 @@ write.microreact <- function(x, file, metadata = NULL, lat = NULL, lon = NULL,
     if (!is.null(lat)) out$Latitude <- src[[lat]]
     if (!is.null(lon)) out$Longitude <- src[[lon]]
     if (!is.null(date)) {
-        dv <- suppressWarnings(as.Date(src[[date]]))
+        dv <- .microreact_as_date(src[[date]])
         out$Year <- as.integer(format(dv, "%Y"))
         out$Month <- as.integer(format(dv, "%m"))
         out$Day <- as.integer(format(dv, "%d"))

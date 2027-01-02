@@ -20,6 +20,14 @@ tidytree::get.data
 ##' @importFrom tidytree as.treedata
 ##' @export
 tidytree::as.treedata
+
+##' @importFrom tidytree as.tidynetwork
+##' @export
+tidytree::as.tidynetwork
+
+##' @importFrom ape as.evonet
+##' @export
+ape::as.evonet
  
 ##' @importFrom tidytree ancestor
 ##' @export

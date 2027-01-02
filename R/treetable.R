@@ -70,16 +70,18 @@ read.treetable <- function(file, tree = NULL, id = NULL, sep = "\t", ...) {
     }
 
     dots <- list(...)
-    ## standard CSV-style quoting is used for non-tab separators so that a
-    ## Newick string with the separator (e.g. a comma) is not split
-    quote_default <- if (identical(sep, "\t")) "" else "\""
+    ## standard quoting works for both TSV and CSV: quoted fields are
+    ## unquoted and unquoted fields (including a Newick tree in a TSV) are
+    ## kept as they are
+    quote_default <- "\""
     args <- list(file = file,
                  header = TRUE,
                  sep = sep,
                  quote = quote_default,
                  comment.char = "",
                  check.names = FALSE,
-                 stringsAsFactors = FALSE)
+                 stringsAsFactors = FALSE,
+                 colClasses = "character")
     if (length(dots)) {
         nms <- names(dots)
         for (nm in nms[nzchar(nms)]) {
@@ -164,10 +166,14 @@ read.treetable <- function(file, tree = NULL, id = NULL, sep = "\t", ...) {
         }
         nwk <- as.character(nwk)
         txt <- trimws(nwk)
-        if (!grepl("^\\(", txt) || !grepl(";$", txt)) {
+        ## NEXUS-style root tags (e.g. [&R] / [&U]) may precede the tree
+        txt <- sub("^\\[&[RUru]\\]\\s*", "", txt)
+        if (!grepl("^\\(", txt)) {
             stop(sprintf("failed to parse Newick tree at row %d (id '%s'): the text is not a Newick tree",
                          i, label_id), call. = FALSE)
         }
+        ## ape::read.tree() accepts a tree without the final semicolon
+        if (!grepl(";$", txt)) txt <- paste0(txt, ";")
         phy <- tryCatch(suppressWarnings(ape::read.tree(text = txt)),
                         error = function(e) {
                             stop(sprintf("failed to parse Newick tree at row %d (id '%s'): %s",
@@ -314,6 +320,8 @@ write.treetable <- function(x, file = "", sep = "\t", ...) {
         vals <- lapply(vals, function(v) {
             if (length(v) == 0L) return(NA)
             if (is.factor(v)) return(as.character(v))
+            if (inherits(v, "Date")) return(as.character(v))
+            if (inherits(v, "POSIXt")) return(as.character(v))
             if (length(v) == 1L) {
                 if (is.atomic(v)) return(v)
                 return(as.character(v[[1L]]))
@@ -325,24 +333,46 @@ write.treetable <- function(x, file = "", sep = "\t", ...) {
     out$newick <- newicks
 
     dots <- list(...)
-    ## do not quote TSV fields (the Newick string stays bare and readable);
-    ## quote fields for separators that may occur in a Newick string
-    quote <- if (identical(sep, "\t")) FALSE else TRUE
-    args <- list(x = out,
-                 file = file,
-                 sep = sep,
-                 row.names = FALSE,
-                 quote = quote)
-    if (length(dots)) {
-        nms <- names(dots)
-        for (nm in nms[nzchar(nms)]) {
-            args[[nm]] <- dots[[nm]]
-        }
+    na_val <- if ("na" %in% names(dots)) as.character(dots$na) else "NA"
+    quote_arg <- if ("quote" %in% names(dots)) dots$quote else NULL
+    col_mode <- rep("auto", ncol(out))
+    if (isTRUE(quote_arg)) {
+        col_mode[] <- "all"
+    } else if (identical(quote_arg, FALSE)) {
+        col_mode[] <- "none"
+    } else if (is.numeric(quote_arg)) {
+        idx <- as.integer(quote_arg)
+        idx <- idx[idx >= 1L & idx <= ncol(out)]
+        col_mode[idx] <- "all"
     }
-    tryCatch(do.call(utils::write.table, args),
-             error = function(e) {
-                 stop("failed to write the tree table: ",
-                      conditionMessage(e), call. = FALSE)
-             })
+    qfield <- function(v, mode) {
+        s <- as.character(v)
+        s[is.na(s)] <- na_val
+        if (mode == "none") return(s)
+        if (mode == "all") {
+            need <- rep(TRUE, length(s))
+        } else {
+            need <- grepl('"', s, fixed = TRUE) |
+                grepl("\n", s, fixed = TRUE) |
+                grepl("\r", s, fixed = TRUE) |
+                grepl(sep, s, fixed = TRUE)
+        }
+        s[need] <- paste0('"', gsub('"', '""', s[need], fixed = TRUE), '"')
+        s
+    }
+    header <- vapply(seq_along(out), function(ci) {
+        qfield(colnames(out)[ci], col_mode[ci])
+    }, character(1))
+    body <- vapply(seq_len(nrow(out)), function(i) {
+        paste(vapply(seq_along(out), function(ci) {
+            qfield(out[[ci]][i], col_mode[ci])
+        }, character(1)), collapse = sep)
+    }, character(1))
+    lines <- c(paste(header, collapse = sep), body)
+    if (inherits(file, "connection") || nzchar(file)) {
+        writeLines(lines, file)
+    } else {
+        writeLines(lines)
+    }
     invisible(file)
 }

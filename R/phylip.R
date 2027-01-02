@@ -27,19 +27,23 @@ read.phylip <- function(file) {
 ##'
 ##'
 ##' @title read.phylip.seq
-##' @param file phylip file, currently only sequential format is supported
-##' @return DNAbin object
+##' @param file phylip file, sequential or interleaved format
+##' @return DNAbin or AAbin object
 ##' @export
 ##' @author Guangchuang Yu
 ##' @references \url{http://evolution.genetics.washington.edu/phylip/doc/sequence.html}
 read.phylip.seq <- function(file) {
-    x <- seqmagick::phy_read(file)
+    input <- .seqmagick_input_file(file, ext = ".phy")
+    on.exit(if (input$cleanup) unlink(input$path), add = TRUE)
+    x <- seqmagick::phy_read(input$path)
     if (methods::is(x, "AAStringSet")) {
         out <- seqmagick::as.aabin(x)
+        seq_type <- "AA"
     } else {
         out <- seqmagick::as.dnabin(x)
+        seq_type <- "NT"
     }
-    attr(out, "seq_type") <- get_seqtype(as.character(x)[1])
+    attr(out, "seq_type") <- seq_type
     out
 }
 

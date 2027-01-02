@@ -57,6 +57,21 @@ mutation_states <- function(x, genes = NULL) {
         stop("some tip nodes were not found in the tree data", call. = FALSE)
     }
 
+    ## depth of every node (number of edges from the root), used to find the
+    ## mutation closest to the root for each site
+    parent_row <- match(d$parent, d$node)
+    depth_row <- rep(NA_integer_, nrow(d))
+    roots <- which(is.na(parent_row) | parent_row == seq_len(nrow(d)))
+    depth_row[roots] <- 0L
+    while (anyNA(depth_row)) {
+        idx <- which(is.na(depth_row) & !is.na(parent_row))
+        if (!length(idx)) break
+        known <- !is.na(depth_row[parent_row[idx]])
+        if (!any(known)) break
+        depth_row[idx[known]] <- depth_row[parent_row[idx[known]]] + 1L
+    }
+    depth_row[is.na(depth_row)] <- 0L
+
     parse_one <- function(s) {
         s <- trimws(as.character(s))
         m <- regexec("^([A-Za-z\\-\\*])([0-9]+)([A-Za-z\\-\\*])$", s)
@@ -71,6 +86,8 @@ mutation_states <- function(x, genes = NULL) {
     for (i in seq_len(nrow(d))) {
         ba <- d$branch_attrs[[i]]
         if (is.null(ba) || is.null(ba$mutations)) next
+        pd <- if (is.na(parent_row[i]) || parent_row[i] == i) 0L
+              else depth_row[parent_row[i]]
         muts <- ba$mutations
         if (is.character(muts)) {
             muts <- list(nuc = muts)
@@ -91,6 +108,7 @@ mutation_states <- function(x, genes = NULL) {
             if (any(ok)) {
                 rec <- do.call(rbind, parsed[ok])
                 rec$gene <- gene
+                rec$parent_depth <- pd
                 node_records[[i]] <- rbind(node_records[[i]], rec)
             }
         }
@@ -114,18 +132,24 @@ mutation_states <- function(x, genes = NULL) {
         }
     }
 
-    ref_tab <- stats::aggregate(list(n = rep(1L, nrow(all_rec))),
-                                by = list(site = all_rec$site,
-                                          ref = all_rec$ref), FUN = sum)
-    ref_tab <- ref_tab[order(ref_tab$site, -ref_tab$n), , drop = FALSE]
-    refs <- ref_tab[!duplicated(ref_tab$site), , drop = FALSE]
+    ## The ancestral/reference allele of a site is the `ref` of the mutation
+    ## closest to the root: it is the only state consistent with all branch
+    ## annotations even when reversions outnumber forward mutations.
+    refs <- do.call(rbind, lapply(split(all_rec, all_rec$site), function(z) {
+        zmin <- z[z$parent_depth == min(z$parent_depth), , drop = FALSE]
+        tab <- table(zmin$ref)
+        top <- names(tab)[tab == max(tab)]
+        first_ref <- zmin$ref[zmin$ref %in% top][1L]
+        data.frame(site = zmin$site[1L], ref = first_ref,
+                   stringsAsFactors = FALSE)
+    }))
+    rownames(refs) <- NULL
     ref_map <- stats::setNames(refs$ref, refs$site)
 
     sites <- unique(all_rec[, c("gene", "position", "site"), drop = FALSE])
     sites$reference <- unname(ref_map[sites$site])
     sites <- sites[order(sites$gene, sites$position), , drop = FALSE]
 
-    parent_row <- match(d$parent, d$node)
     path_rows <- function(start) {
         out <- integer(0)
         k <- start

@@ -10,7 +10,7 @@ read.hyphy.seq(file)
 \item{file}{output of hyphy ancestral sequence inference; nexus format}
 }
 \value{
-DNAbin object
+DNAbin or AAbin object
 }
 \description{
 parse sequences from hyphy output

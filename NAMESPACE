@@ -42,7 +42,9 @@ export(Nnode)
 export(Nnode2)
 export(Ntip)
 export(ancestor)
+export(as.evonet)
 export(as.phylo)
+export(as.tidynetwork)
 export(as.treedata)
 export(as_tibble)
 export(child)
@@ -194,6 +196,7 @@ importFrom(tidytree,
   MRCA,
   ancestor,
   as.phylo,
+  as.tidynetwork,
   as.treedata,
   child,
   drop.tip,

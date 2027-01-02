@@ -52,3 +52,30 @@ test_that("survival responses are detected and party tip labels are formatted", 
     lab <- treeio:::.party_tip_label(c(NA, 4.95, "1.0..2.0"), c(3, 4, 5))
     expect_equal(lab, c("n=3", "4.95 (n=4)", "1.0..2.0 (n=5)"))
 })
+
+test_that("as.treedata records the hclust convention for dendro objects", {
+    skip_if_not_installed("ggdendro")
+    hc <- stats::hclust(stats::dist(USArrests[1:6, ]), "ave")
+    dd <- ggdendro::dendro_data(hc, type = "rectangle")
+    td_hc <- as.treedata(hc, hang = 0.2)
+    td_d <- as.treedata(dd, hang = 0.2)
+    expect_equal(attr(td_d@phylo, "bl_scale"), "hclust_height")
+    expect_equal(sort(td_d@phylo$edge.length),
+                 sort(td_hc@phylo$edge.length))
+    expect_equal(sort(attr(td_d@phylo, "tip.edge.len")),
+                 sort(attr(td_hc@phylo, "tip.edge.len")))
+})
+
+test_that("decision tree tip labels are unique", {
+    skip_if_not_installed("rpart")
+    df <- data.frame(x = 1:8,
+                     y = factor(c("a", "a", "b", "b", "a", "a", "b", "b")))
+    fit <- rpart::rpart(y ~ x, data = df,
+                        control = rpart::rpart.control(
+                            minsplit = 2, minbucket = 1, cp = 0, maxdepth = 5))
+    td <- as.treedata(fit)
+    expect_equal(anyDuplicated(td@phylo$tip.label), 0L)
+    skip_if_not_installed("partykit")
+    td_p <- as.treedata(partykit::as.party(fit))
+    expect_equal(anyDuplicated(td_p@phylo$tip.label), 0L)
+})

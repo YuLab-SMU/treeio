@@ -7,7 +7,7 @@
   "codeRepository": "https://github.com/YuLab-SMU/treeio",
   "issueTracker": "https://github.com/YuLab-SMU/treeio/issues",
   "license": "https://spdx.org/licenses/Artistic-2.0",
-  "version": "1.39.1.7",
+  "version": "1.39.1.9",
   "programmingLanguage": {
     "@type": "ComputerLanguage",
     "name": "R",
@@ -134,6 +134,18 @@
     },
     {
       "@type": "SoftwareApplication",
+      "identifier": "ggdendro",
+      "name": "ggdendro",
+      "provider": {
+        "@id": "https://cran.r-project.org",
+        "@type": "Organization",
+        "name": "Comprehensive R Archive Network (CRAN)",
+        "url": "https://cran.r-project.org"
+      },
+      "sameAs": "https://CRAN.R-project.org/package=ggdendro"
+    },
+    {
+      "@type": "SoftwareApplication",
       "identifier": "igraph",
       "name": "igraph",
       "provider": {
@@ -158,6 +170,18 @@
     },
     {
       "@type": "SoftwareApplication",
+      "identifier": "partykit",
+      "name": "partykit",
+      "provider": {
+        "@id": "https://cran.r-project.org",
+        "@type": "Organization",
+        "name": "Comprehensive R Archive Network (CRAN)",
+        "url": "https://cran.r-project.org"
+      },
+      "sameAs": "https://CRAN.R-project.org/package=partykit"
+    },
+    {
+      "@type": "SoftwareApplication",
       "identifier": "rmarkdown",
       "name": "rmarkdown",
       "provider": {
@@ -167,6 +191,18 @@
         "url": "https://cran.r-project.org"
       },
       "sameAs": "https://CRAN.R-project.org/package=rmarkdown"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "identifier": "rpart",
+      "name": "rpart",
+      "provider": {
+        "@id": "https://cran.r-project.org",
+        "@type": "Organization",
+        "name": "Comprehensive R Archive Network (CRAN)",
+        "url": "https://cran.r-project.org"
+      },
+      "sameAs": "https://CRAN.R-project.org/package=rpart"
     },
     {
       "@type": "SoftwareApplication",

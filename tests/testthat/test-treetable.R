@@ -262,3 +262,73 @@ test_that("write.treetable handles single trees, unnamed lists and missing metad
     expect_equal(back[[1]]@info$metadata$species, "human")
     expect_true(is.na(back[[2]]@info$metadata$species))
 })
+
+test_that("read.treetable keeps identifiers and metadata as text", {
+    f <- make_treetable(c(
+        "tree_id\tclone_id\tn\tnewick",
+        "12345678901234567890\t0001\t001\t(a:1,b:2);",
+        "12345678901234567891\t0002\t002\t(c:1,d:2);"
+    ))
+    on.exit(unlink(f), add = TRUE)
+    res <- read.treetable(f)
+    expect_equal(names(res), c("12345678901234567890", "12345678901234567891"))
+    expect_equal(res[[1]]@info$metadata$clone_id, "0001")
+    expect_equal(res[[1]]@info$metadata$n, "001")
+})
+
+test_that("write.treetable quotes fields containing separators or newlines", {
+    t1 <- new("treedata", phylo = ape::read.tree(text = "(a:1,b:2);"))
+    t1@info$metadata <- list(note = "col1\tcol2", method = "NJ")
+    t2 <- new("treedata", phylo = ape::read.tree(text = "(c:1,d:2);"))
+    t2@info$metadata <- list(note = "line1\nline2", method = "ML")
+    out <- tempfile(fileext = ".tsv")
+    on.exit(unlink(out), add = TRUE)
+    write.treetable(list(T1 = t1, T2 = t2), out)
+    back <- read.treetable(out)
+    expect_equal(back[[1]]@info$metadata$note, "col1\tcol2")
+    expect_equal(back[[2]]@info$metadata$note, "line1\nline2")
+    expect_equal(back[[1]]@info$metadata$tree_id, "T1")
+})
+
+test_that("read.treetable reads quoted TSV produced by write.table", {
+    df <- data.frame(tree_id = "T1", newick = "(a:1,b:2);", note = "x",
+                     check.names = FALSE, stringsAsFactors = FALSE)
+    f <- tempfile(fileext = ".tsv")
+    on.exit(unlink(f), add = TRUE)
+    utils::write.table(df, f, sep = "\t", row.names = FALSE)
+    res <- read.treetable(f)
+    expect_equal(names(res), "T1")
+    expect_equal(res[[1]]@info$metadata$note, "x")
+})
+
+test_that("read.treetable accepts NEXUS-tagged and unterminated Newick", {
+    f <- make_treetable(c(
+        "tree_id\tnewick",
+        "T1\t[&R] (a:1,b:2);",
+        "T2\t[&U] (c:1,d:2);",
+        "T3\t(e:1,f:2)"
+    ))
+    on.exit(unlink(f), add = TRUE)
+    res <- read.treetable(f)
+    expect_equal(names(res), c("T1", "T2", "T3"))
+})
+
+test_that("write.treetable round-trips quotes in CSV fields", {
+    t1 <- new("treedata", phylo = ape::read.tree(text = "(a:1,b:2);"))
+    t1@info$metadata <- list(q = 'he said "hi"')
+    out <- tempfile(fileext = ".csv")
+    on.exit(unlink(out), add = TRUE)
+    write.treetable(list(T1 = t1), out, sep = ",")
+    back <- read.treetable(out, sep = ",")
+    expect_equal(back[[1]]@info$metadata$q, 'he said "hi"')
+})
+
+test_that("write.treetable writes Date metadata as readable strings", {
+    t1 <- new("treedata", phylo = ape::read.tree(text = "(a:1,b:2);"))
+    t1@info$metadata <- list(date = as.Date("2020-01-02"))
+    out <- tempfile(fileext = ".tsv")
+    on.exit(unlink(out), add = TRUE)
+    write.treetable(list(T1 = t1), out)
+    back <- read.treetable(out)
+    expect_equal(back[[1]]@info$metadata$date, "2020-01-02")
+})

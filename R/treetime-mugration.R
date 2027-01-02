@@ -70,6 +70,9 @@ read.treetime.mugration <- function(x, tree = NULL, confidence = NULL, gtr = NUL
                            full.names = TRUE, ignore.case = TRUE)
         if (length(cand) == 1) gtr <- cand
     }
+    if (!is.null(gtr) && !file.exists(gtr)) {
+        stop("gtr file does not exist: ", gtr, call. = FALSE)
+    }
 
     text <- readLines(tree)
     treetext <- read.treetext_beast(text)
@@ -134,6 +137,12 @@ read.treetime.mugration <- function(x, tree = NULL, confidence = NULL, gtr = NUL
         if (anyNA(index)) {
             warning(sum(is.na(index)), " confidence row(s) did not match any node",
                     call. = FALSE)
+        }
+        matched_nodes <- unique(index[!is.na(index)])
+        missing_nodes <- setdiff(seq_len(nrow(tbl)), matched_nodes)
+        if (length(missing_nodes)) {
+            warning(length(missing_nodes),
+                    " node(s) have no confidence row", call. = FALSE)
         }
 
         prob_cols <- names(conf_df)[-1]

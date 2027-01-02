@@ -7,10 +7,10 @@
 read.phylip.seq(file)
 }
 \arguments{
-\item{file}{phylip file, currently only sequential format is supported}
+\item{file}{phylip file, sequential or interleaved format}
 }
 \value{
-DNAbin object
+DNAbin or AAbin object
 }
 \description{
 read aligned sequences from phylip format

@@ -3,20 +3,24 @@
 ##'
 ##' @title read.hyphy.seq
 ##' @param file output of hyphy ancestral sequence inference; nexus format
-##' @return DNAbin object
+##' @return DNAbin or AAbin object
 ##' @export
 ##' @examples
 ##' ancseq <- system.file("extdata/HYPHY", "ancseq.nex", package="treeio")
 ##' read.hyphy.seq(ancseq)
 ##' @author Guangchuang Yu
 read.hyphy.seq <- function(file) {
-    x <- seqmagick::nexus_read(file)
+    input <- .seqmagick_input_file(file, ext = ".nex")
+    on.exit(if (input$cleanup) unlink(input$path), add = TRUE)
+    x <- seqmagick::nexus_read(input$path)
     if (methods::is(x, "AAStringSet")) {
         res <- seqmagick::as.aabin(x)
+        seq_type <- "AA"
     } else {
         res <- seqmagick::as.dnabin(x)
+        seq_type <- "NT"
     }
-    attr(res, "seq_type") <- get_seqtype(as.character(x)[1])
+    attr(res, "seq_type") <- seq_type
     res
 }
 

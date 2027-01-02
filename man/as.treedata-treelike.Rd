@@ -25,7 +25,7 @@
 
 \method{as.treedata}{linkage}(tree, hang = 0.1, ...)
 
-\method{as.treedata}{dendro}(tree, ...)
+\method{as.treedata}{dendro}(tree, hang = 0.1, ...)
 
 \method{as.treedata}{rpart}(tree, ...)
 

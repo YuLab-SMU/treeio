@@ -67,3 +67,53 @@ test_that("Microreact files handle lowercase id and CSV metadata", {
     expect_s4_class(back2, "treedata")
     expect_equal(sort(back2@phylo$tip.label), sort(phy$tip.label))
 })
+
+test_that("write.microreact keeps the output ID equal to the tip labels", {
+    phy <- ape::read.tree(text = "((A:1,B:1):1,(C:1,D:1):1);")
+    tr <- as.treedata(phy)
+    tr@data <- tibble::tibble(node = 1:4, ID = c("X", "Y", "Z", "W"),
+                              site = c("a", "b", "c", "d"))
+    out <- tempfile()
+    write.microreact(tr, out)
+    tab <- utils::read.delim(paste0(out, ".tsv"), check.names = FALSE)
+    expect_equal(tab$ID, phy$tip.label)
+    expect_equal(tab$site, c("a", "b", "c", "d"))
+    back <- read.microreact(paste0(out, ".nwk"), paste0(out, ".tsv"))
+    d <- as.data.frame(as_tibble(back))
+    expect_equal(d$site[match("A", d$label)], "a")
+})
+
+test_that("write.microreact uses the same labels in the tree and metadata", {
+    phy <- ape::read.tree(text = "((A:1,B:1):1,(C:1,D:1):1);")
+    phy$tip.label <- c("A x", "B,y", "C:z", "D(1)")
+    tr <- as.treedata(phy)
+    tr@data <- tibble::tibble(node = 1:4, loc = c("a", "b", "c", "d"))
+    out <- tempfile()
+    write.microreact(tr, out)
+    back <- read.microreact(paste0(out, ".nwk"), paste0(out, ".tsv"))
+    d <- as.data.frame(as_tibble(back))
+    expect_equal(sort(d$loc), c("a", "b", "c", "d"))
+    expect_equal(sort(back@phylo$tip.label),
+                 sort(c("A_x", "B-y", "C-z", "D-1")))
+})
+
+test_that("write.microreact parses dates explicitly", {
+    phy <- ape::read.tree(text = "((A:1,B:1):1,(C:1,D:1):1);")
+    read_y <- function(dates) {
+        tr <- as.treedata(phy)
+        tr@data <- tibble::tibble(node = 1:4, date = dates)
+        out <- tempfile()
+        write.microreact(tr, out)
+        utils::read.delim(paste0(out, ".tsv"), check.names = FALSE)
+    }
+    tab <- read_y(c(2020L, 2021L, 2022L, 2023L))
+    expect_equal(as.integer(tab$Year), c(2020L, 2021L, 2022L, 2023L))
+    expect_equal(as.integer(tab$Month), rep(1L, 4))
+    tab <- read_y(c("05/01/2020", "06/01/2020", "07/01/2020", "08/01/2020"))
+    expect_equal(as.integer(tab$Year), rep(2020L, 4))
+    expect_equal(as.integer(tab$Month), 5:8)
+    tab <- read_y(c("2020-05-01", "2020-05", "2020-06-01", "2020-07-01"))
+    expect_equal(as.integer(tab$Month), c(5L, 5L, 6L, 7L))
+    tab <- read_y(c("2020-05", "2020-06", "2020-07", "2020-08"))
+    expect_equal(as.integer(tab$Month), 5:8)
+})

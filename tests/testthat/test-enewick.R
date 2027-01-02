@@ -166,3 +166,54 @@ test_that("eNewick output is consistent with ape::evonet conversion", {
     expect_equal(ape::Ntip(ev2), ape::Ntip(ev))
     expect_equal(nrow(ev2$reticulation), nrow(ev$reticulation))
 })
+
+test_that("write_enewick quotes labels that need quoting and round-trips them", {
+    net <- read_enewick(text = "('a[1]':1,'a,b':2,'c d':3);")
+    txt <- write_enewick(net)
+    expect_match(txt, "'a\\[1\\]'")
+    net2 <- read_enewick(text = txt)
+    expect_setequal(net2$nodes$label[net2$nodes$isTip],
+                    c("a[1]", "a,b", "c d"))
+})
+
+test_that("only an exact gamma annotation is taken as gamma", {
+    net <- read_enewick(text = "(a:1[&notgamma=0.4],b:2[&non_gamma=0.3]);")
+    expect_true(all(is.na(net$edges$gamma)))
+    net2 <- read_enewick(text = "(a:1[&gamma=0.4],b:2);")
+    expect_equal(net2$edges$gamma[net2$nodes$label[net2$edges$to] == "a"], 0.4)
+})
+
+test_that("malformed eNewick input is rejected", {
+    expect_error(read_enewick(text = "(a,,b);"), "eNewick")
+    expect_error(read_enewick(text = "();"), "eNewick")
+    expect_error(read_enewick(text = "(a,);"), "eNewick")
+    expect_error(read_enewick(text = "(a:1:2,b);"), "eNewick")
+    expect_error(read_enewick(text = "(a:,b);"), "eNewick")
+    expect_error(read_enewick(text = "a:abc;"), "eNewick")
+    expect_error(read_enewick(text = "(a,b);(c,d);"), "eNewick")
+    expect_error(read_enewick(text = "(a,b));"), "eNewick")
+    expect_error(read_enewick(text = "not newick"), "eNewick")
+})
+
+test_that("hybrid tips and non-# hybrid labels round-trip", {
+    nodes <- tibble::tibble(
+        node = 1:5,
+        label = c("a", "h", "p1", "p2", "root"),
+        isTip = c(TRUE, TRUE, FALSE, FALSE, FALSE),
+        is_hybrid = c(FALSE, TRUE, FALSE, FALSE, FALSE))
+    edges <- tibble::tibble(
+        from = c(5L, 5L, 3L, 3L, 4L),
+        to = c(3L, 4L, 1L, 2L, 2L),
+        length = c(1, 1, 1, 1, 1),
+        gamma = c(NA, NA, NA, 0.7, 0.3),
+        edge_type = c("tree", "tree", "tree",
+                      "hybrid_major", "hybrid_minor"))
+    net <- tidytree::tidynetwork(nodes, edges, type = "explicit",
+                                 rooted = TRUE, directed = TRUE)
+    net2 <- read_enewick(text = write_enewick(net))
+    expect_equal(Ntip(net2), 2L)
+    expect_equal(sum(net2$nodes$is_hybrid), 1L)
+    expect_setequal(net2$nodes$label, c("a", "h", "p1", "p2", "root"))
+    expect_equal(sort(net2$edges$gamma[!is.na(net2$edges$gamma)]),
+                 c(0.3, 0.7))
+})

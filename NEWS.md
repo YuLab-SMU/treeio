@@ -1,4 +1,14 @@
-# treeio 1.39.1.008
+# treeio 1.39.1.009
++ `read_enewick()` validates malformed input (empty clades, missing or invalid branch lengths, trailing content) and `write_enewick()` quotes labels that need quoting, preserves hybrid labels and supports hybrid tips, so eNewick round-trips (2027-01-02, Sat)
++ eNewick `[&gamma=...]` annotations are only recognised when the key is exactly `gamma` (2027-01-02, Sat)
++ `as.evonet()` no longer leaves `NA` node labels that `ape::write.evonet()` writes as the literal `NA`; `as.tidynetwork()` and `as.evonet()` are re-exported (2027-01-02, Sat)
++ `mutation_states()` infers the reference allele of a site from the mutation closest to the root instead of majority voting, so reversions no longer corrupt tip states (2027-01-02, Sat)
++ `read.nextstrain.json()` keeps node names and attribute types from the JSON (no numeric coercion of IDs, booleans stay logical, nested attributes stay in the `node_attrs` column) and falls back to the other metric when `div`/`num_date` is incomplete; `write.nextstrain.json()` writes flat v1 mutations as a JSON array and valid `node_attrs` objects (2027-01-02, Sat)
++ `write.microreact()` keeps the metadata `ID` column equal to the tip labels written to the Newick file and parses numeric years, month-precision and m/d/Y dates explicitly (2027-01-02, Sat)
++ `read.treetime.mugration()` reports a missing `gtr` file and nodes without a confidence row (2027-01-02, Sat)
++ `read.treetable()`/`write.treetable()` keep identifiers and metadata as text, quote fields when needed (TSV and CSV), accept quoted TSV and `[&R]`/`[&U]` prefixed trees, and write `Date`/`POSIXct` metadata as readable strings (2027-01-02, Sat)
++ `as.treedata()` records `bl_scale = "hclust_height"` for `ggdendro` dendro objects (and honours `hang`), and decision-tree tip labels are made unique (2027-01-02, Sat)
++ `read.fasta()` keeps the protein/nucleotide type detection working for proteins with U and all-IUPAC protein sequences; `read.phylip.seq()` and `read.hyphy.seq()` set `seq_type = "AA"` for `AAbin` results and accept connections again (2027-01-02, Sat)
 + add `as.treedata()` methods for hclust-like objects (`hclust`, `dendrogram`, `agnes`, `diana`, `twins`, `linkage`, `dendro`) and decision trees (`rpart`, `party`), making the conversions used by `ggtreeDendro::autoplot()` public in treeio (2026-12-21, Mon)
 + added `read.treetable()` and `write.treetable()` to read and write a delimited tree table with one Newick tree per row, an identifier column and tree-level metadata (2026-12-20, Sun)
 + `write.nextstrain.json()` completes missing Auspice meta fields (`filters`, `panels`, `display_defaults` and `geo_resolutions` derived from latitude/longitude columns) and keeps array-valued fields as JSON arrays (2026-12-20, Sun)

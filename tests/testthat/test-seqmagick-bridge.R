@@ -93,3 +93,50 @@ test_that("read.hyphy.seq reads HyPhy NEXUS sequences via seqmagick", {
                        "Node22", "Node24", "Node26"))
     expect_identical(attr(x, "seq_type"), "NT")
 })
+
+test_that("read.fasta keeps protein detection for U and all-IUPAC sequences", {
+    f <- tempfile(fileext = ".fa")
+    on.exit(unlink(f), add = TRUE)
+    writeLines(c(">p", "MKWVTU"), f)
+    expect_s3_class(read.fasta(f), "AAbin")
+    writeLines(c(">p", "MKWVTAMKWVTRS"), f)
+    expect_s3_class(read.fasta(f), "AAbin")
+    writeLines(c(">r", "ACGUACGU"), f)
+    x <- suppressWarnings(read.fasta(f, type = "NT"))
+    expect_s3_class(x, "DNAbin")
+})
+
+test_that("protein PHYLIP and NEXUS sequences get seq_type AA", {
+    f <- tempfile(fileext = ".phy")
+    on.exit(unlink(f), add = TRUE)
+    writeLines(c("2 10", "A  MKWVTEMKWV", "B  MKWVTEMKWA"), f)
+    x <- read.phylip.seq(f)
+    expect_s3_class(x, "AAbin")
+    expect_identical(attr(x, "seq_type"), "AA")
+
+    nex <- tempfile(fileext = ".nex")
+    on.exit(unlink(nex), add = TRUE)
+    writeLines(c("#NEXUS", "BEGIN TAXA;", " DIMENSIONS NTAX=2;",
+                 " TAXLABELS p q;", "END;", "BEGIN CHARACTERS;",
+                 " DIMENSIONS NCHAR=10;", " FORMAT DATATYPE=PROTEIN NOLABELS;",
+                 " MATRIX", " MKWVTEMKWV", " MKWVTEMKWA", " ;", "END;"), nex)
+    y <- read.hyphy.seq(nex)
+    expect_s3_class(y, "AAbin")
+    expect_identical(attr(y, "seq_type"), "AA")
+})
+
+test_that("read.phylip.seq and read.hyphy.seq accept connections", {
+    phy <- system.file("extdata", "sample.phy", package = "treeio")
+    con <- file(phy, "rt")
+    on.exit(close(con), add = TRUE)
+    x <- read.phylip.seq(con)
+    expect_s3_class(x, "DNAbin")
+    expect_length(x, 15)
+
+    nex <- system.file("extdata", "HYPHY", "ancseq.nex", package = "treeio")
+    con2 <- file(nex, "rt")
+    on.exit(close(con2), add = TRUE)
+    y <- read.hyphy.seq(con2)
+    expect_s3_class(y, "DNAbin")
+    expect_length(y, 13)
+})

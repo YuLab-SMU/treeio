@@ -128,8 +128,10 @@ as.evonet.tidynetwork <- function(x, ...) {
                 Nnode = as.integer(sum(!nodes$isTip)))
     if (!all(is.na(tree_e$length)))
         out$edge.length <- as.numeric(tree_e$length)
-    if (!all(is.na(node.labels)))
+    if (!all(is.na(node.labels))) {
+        node.labels[is.na(node.labels)] <- ""
         out$node.label <- as.character(node.labels)
+    }
     out$reticulation <- retic_mat
     class(out) <- c("evonet", "phylo")
     out

@@ -35,3 +35,35 @@ test_that("mutation_states errors when branch_attrs is absent", {
     tr <- read.tree(text = "(A:1,B:1);")
     expect_error(mutation_states(tr), "treedata|tree data frame")
 })
+
+test_that("mutation_states infers reference alleles from the root-most mutation", {
+    tree <- list(
+        name = "root",
+        node_attrs = list(div = list(value = 0)),
+        children = list(
+            list(name = "y", node_attrs = list(div = list(value = 1))),
+            list(name = "x", node_attrs = list(div = list(value = 1)),
+                 branch_attrs = list(mutations = list(nuc = list("A1G"))),
+                 children = list(
+                     list(name = "t1",
+                          node_attrs = list(div = list(value = 2)),
+                          branch_attrs = list(
+                              mutations = list(nuc = list("G1A")))),
+                     list(name = "t2",
+                          node_attrs = list(div = list(value = 2)),
+                          branch_attrs = list(
+                              mutations = list(nuc = list("G1A"))))
+                 ))
+        )
+    )
+    f <- tempfile(fileext = ".json")
+    on.exit(unlink(f), add = TRUE)
+    writeLines(jsonlite::toJSON(list(version = "v2",
+                                     meta = list(title = "t"),
+                                     tree = tree),
+                                auto_unbox = TRUE), f)
+    tr <- read.nextstrain.json(f)
+    ms <- mutation_states(tr)
+    expect_true(all(ms$reference == "A"))
+    expect_true(all(ms$state == "A"))
+})

@@ -179,3 +179,102 @@ test_that("write.nextstrain.json protects branch_attrs roundtrip", {
                  d1$branch_attrs[[match("t2", d1$label)]]$mutations)
     expect_equal(tr@info$meta$title, tr2@info$meta$title)
 })
+
+test_that("read.nextstrain.json keeps node names and attribute types", {
+    f <- tempfile(fileext = ".json")
+    on.exit(unlink(f), add = TRUE)
+    writeLines(paste0(
+        '{"version":"v2","meta":{"title":"t"},"tree":{',
+        '"name":"0","node_attrs":{"div":{"value":0},"site_id":{"value":"007"}},',
+        '"children":[',
+        '{"name":"001","node_attrs":{"div":{"value":1},"site_id":{"value":"008"}}},',
+        '{"name":"1e3","node_attrs":{"div":{"value":3},"site_id":{"value":"009"}}}',
+        ']}}'), f)
+    tr <- read.nextstrain.json(f)
+    expect_setequal(tr@phylo$tip.label, c("001", "1e3"))
+    d <- as.data.frame(as_tibble(tr))
+    expect_type(d$site_id, "character")
+    expect_setequal(d$site_id, c("007", "008", "009"))
+})
+
+test_that("read.nextstrain.json keeps logical node attributes", {
+    f <- tempfile(fileext = ".json")
+    on.exit(unlink(f), add = TRUE)
+    writeLines(paste0(
+        '{"version":"v2","meta":{"title":"t"},"tree":{',
+        '"name":"root","node_attrs":{"div":{"value":0},"flag":{"value":true}},',
+        '"children":[',
+        '{"name":"A","node_attrs":{"div":{"value":1},"flag":{"value":false}}},',
+        '{"name":"B","node_attrs":{"div":{"value":1},"flag":{"value":true}}}',
+        ']}}'), f)
+    tr <- read.nextstrain.json(f)
+    d <- as.data.frame(as_tibble(tr))
+    expect_type(d$flag, "logical")
+    expect_true(d$flag[d$label == "root"])
+    obj <- jsonlite::fromJSON(write.nextstrain.json(tr), simplifyVector = FALSE)
+    expect_true(obj$tree$node_attrs$flag$value)
+    expect_false(obj$tree$children[[1]]$node_attrs$flag$value)
+})
+
+test_that("nested node attributes stay nested on read and write", {
+    f <- tempfile(fileext = ".json")
+    on.exit(unlink(f), add = TRUE)
+    writeLines(paste0(
+        '{"version":"v2","meta":{"title":"t"},"tree":{',
+        '"name":"root","node_attrs":{"div":{"value":0},',
+        '"num_date":{"value":2020,"confidence":[2019,2021]}},"children":[',
+        '{"name":"A","node_attrs":{"div":{"value":1},',
+        '"num_date":{"value":2020.5,"confidence":[2020,2021]}}},',
+        '{"name":"B","node_attrs":{"div":{"value":1},',
+        '"num_date":{"value":2020.6,"confidence":[2020,2021]}}}',
+        ']}}'), f)
+    tr <- read.nextstrain.json(f)
+    d <- as.data.frame(as_tibble(tr))
+    expect_false(any(grepl("confidence", colnames(d))))
+    expect_type(d$num_date, "double")
+    obj <- jsonlite::fromJSON(write.nextstrain.json(tr), simplifyVector = FALSE)
+    expect_equal(unlist(obj$tree$node_attrs$num_date$confidence), c(2019, 2021))
+    keys <- vapply(obj$meta$colorings, function(z) z$key, character(1))
+    expect_false(any(grepl("confidence", keys)))
+})
+
+test_that("write.nextstrain.json writes a tree without branch lengths as valid JSON", {
+    phy <- ape::read.tree(text = "((A,B),(C,D));")
+    tr <- as.treedata(phy)
+    out <- tempfile(fileext = ".json")
+    on.exit(unlink(out), add = TRUE)
+    write.nextstrain.json(tr, out)
+    expect_false(any(grepl('"node_attrs": \\[\\]', readLines(out))))
+    back <- read.nextstrain.json(out)
+    expect_true(all(back@phylo$edge.length == 0))
+})
+
+test_that("read.nextstrain.json falls back when the requested metric is incomplete", {
+    f <- tempfile(fileext = ".json")
+    on.exit(unlink(f), add = TRUE)
+    writeLines(paste0(
+        '{"version":"v2","meta":{"title":"t"},"tree":{',
+        '"name":"root","node_attrs":{"num_date":{"value":2020}},"children":[',
+        '{"name":"A","node_attrs":{"div":{"value":1},"num_date":{"value":2020.5}}},',
+        '{"name":"B","node_attrs":{"div":{"value":2},"num_date":{"value":2020.8}}}',
+        ']}}'), f)
+    tr <- read.nextstrain.json(f)
+    expect_equal(sort(tr@phylo$edge.length), c(0.5, 0.8))
+})
+
+test_that("write.nextstrain.json writes v1 flat mutations as a JSON array", {
+    f <- tempfile(fileext = ".json")
+    on.exit(unlink(f), add = TRUE)
+    writeLines(paste0(
+        '{"version":"v1","meta":{"title":"t"},"tree":{',
+        '"strain":"root","attr":{"div":0},"branch_attrs":{"mutations":[]},"children":[',
+        '{"strain":"A","attr":{"div":1},"branch_attrs":{"mutations":["A1G","C2T"]}},',
+        '{"strain":"B","attr":{"div":2},"branch_attrs":{"mutations":["G3A"]}}',
+        ']}}'), f)
+    tr <- read.nextstrain.json(f)
+    obj <- jsonlite::fromJSON(write.nextstrain.json(tr), simplifyVector = FALSE)
+    muts <- obj$tree$children[[1]]$branch_attrs$mutations
+    expect_true(is.list(muts))
+    expect_false(any(vapply(muts, is.list, logical(1))))
+    expect_setequal(unlist(muts), c("A1G", "C2T"))
+})

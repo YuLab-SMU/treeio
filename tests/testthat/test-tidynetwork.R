@@ -57,3 +57,20 @@ test_that("network conversions reject the wrong network type", {
 
     expect_error(phangorn::as.networx(net), "split")
 })
+
+test_that("as.evonet leaves unlabelled internal nodes empty rather than NA", {
+    skip_if_not_installed("ape")
+    txt <- "(((t2:0.57,t6:0.10)#H9:0.68,t5:0.90):0.45,#H9:1.13);"
+    net <- read_enewick(text = txt)
+    ev <- as.evonet(net)
+    expect_false(any(is.na(ev$node.label)))
+    out <- ape::write.evonet(ev)
+    expect_false(grepl("\\bNA\\b", out))
+    ev2 <- ape::read.evonet(text = out)
+    expect_false("NA" %in% ev2$node.label)
+})
+
+test_that("as.tidynetwork and as.evonet are re-exported", {
+    expect_true("as.tidynetwork" %in% getNamespaceExports("treeio"))
+    expect_true("as.evonet" %in% getNamespaceExports("treeio"))
+})

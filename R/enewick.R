@@ -134,13 +134,27 @@ write_enewick <- function(x, file = "", ...) {
     .ew_skip_ws(st)
     if (!.ew_eof(st) && .ew_peek(st) == ";")
         st$i <- st$i + 1L
+    .ew_skip_ws(st)
+    if (!.ew_eof(st))
+        stop("eNewick: unexpected trailing content after the tree",
+             call. = FALSE)
 
     ## resolve hybrid references now that all definitions are known
     for (ref in st$refs) {
         hid <- st$hybrids[[ref$label]]
-        if (is.null(hid))
-            stop("eNewick: hybrid reference '", ref$label,
-                 "' has no matching definition", call. = FALSE)
+        if (is.null(hid)) {
+            ## hybrid tip: both occurrences are leaves, the first one
+            ## defines the hybrid node and the remaining ones are minor
+            ## parent references
+            node_label <- if (!is.na(ref$ann_label)) ref$ann_label
+                          else ref$label
+            hid <- .ew_new_node(st, node_label)
+            st$hybrids[[ref$label]] <- hid
+            st$edges[[length(st$edges) + 1L]] <- list(
+                from = ref$from, to = hid, length = ref$length,
+                gamma = ref$gamma, edge_type = "hybrid_major")
+            next
+        }
         st$edges[[length(st$edges) + 1L]] <- list(
             from = ref$from, to = hid, length = ref$length,
             gamma = ref$gamma, edge_type = "hybrid_minor")
@@ -228,13 +242,20 @@ write_enewick <- function(x, file = "", ...) {
         out <- c(out, .ew_peek(st))
         st$i <- st$i + 1L
     }
-    if (!length(out)) return(NA_real_)
-    suppressWarnings(as.numeric(paste(out, collapse = "")))
+    if (!length(out))
+        stop("eNewick: missing branch length after ':'", call. = FALSE)
+    val <- suppressWarnings(as.numeric(paste(out, collapse = "")))
+    if (is.na(val))
+        stop("eNewick: invalid branch length '", paste(out, collapse = ""),
+             "'", call. = FALSE)
+    val
 }
 
-## consume any [&key=value] blocks, returning a gamma value if present
-.ew_try_gamma <- function(st) {
+## consume any [&key=value] blocks, returning gamma and label annotations
+## (gamma is the heritage probability, label restores a renamed hybrid label)
+.ew_try_annot <- function(st) {
     gamma <- NA_real_
+    label <- NA_character_
     repeat {
         .ew_skip_ws(st)
         if (.ew_eof(st) || .ew_peek(st) != "[")
@@ -249,14 +270,19 @@ write_enewick <- function(x, file = "", ...) {
             stop("eNewick: unclosed annotation '['", call. = FALSE)
         st$i <- st$i + 1L   # consume ']'
         content <- paste(out, collapse = "")
-        m <- regmatches(content, regexec("gamma\\s*=\\s*([-+0-9.eE]+)",
-                                         content))[[1L]]
-        if (length(m) > 1L) {
-            g <- suppressWarnings(as.numeric(m[2L]))
+        m <- regmatches(content,
+                        regexec("(^|[&,])\\s*gamma\\s*=\\s*([-+0-9.eE]+)",
+                                content, perl = TRUE))[[1L]]
+        if (length(m) > 2L) {
+            g <- suppressWarnings(as.numeric(m[3L]))
             if (!is.na(g)) gamma <- g
         }
+        m <- regmatches(content,
+                        regexec("(^|[&,])\\s*label\\s*=\\s*([^,&\\]]+)",
+                                content, perl = TRUE))[[1L]]
+        if (length(m) > 2L) label <- m[3L]
     }
-    gamma
+    list(gamma = gamma, label = label)
 }
 
 ## parse a subtree and return its node id (or NULL for a hybrid reference leaf)
@@ -286,19 +312,25 @@ write_enewick <- function(x, file = "", ...) {
         label <- .ew_try_label(st)
         length <- NA_real_
         gamma <- NA_real_
+        ann_label <- NA_character_
         repeat {
             .ew_skip_ws(st)
             if (.ew_eof(st)) break
             ch <- .ew_peek(st)
             if (ch == ":") {
+                if (!is.na(length))
+                    stop("eNewick: duplicate branch length", call. = FALSE)
                 length <- .ew_try_length(st)
             } else if (ch == "[") {
-                g <- .ew_try_gamma(st)
-                if (!is.na(g)) gamma <- g
+                a <- .ew_try_annot(st)
+                if (!is.na(a$gamma)) gamma <- a$gamma
+                if (!is.na(a$label)) ann_label <- a$label
             } else break
         }
         is_hybrid <- !is.na(label) && startsWith(label, "#")
-        st$nodes[[id]]$label <- if (is.na(label)) NA_character_ else label
+        st$nodes[[id]]$label <- if (!is.na(ann_label)) ann_label
+                                  else if (is.na(label)) NA_character_
+                                  else label
         if (is_hybrid)
             st$hybrids[[label]] <- id
         .ew_add_edge(st, parent, id, length, gamma,
@@ -308,25 +340,32 @@ write_enewick <- function(x, file = "", ...) {
 
     ## leaf (or hybrid reference)
     label <- .ew_try_label(st)
+    if (is.na(label))
+        stop("eNewick: missing label for a node", call. = FALSE)
     length <- NA_real_
     gamma <- NA_real_
+    ann_label <- NA_character_
     repeat {
         .ew_skip_ws(st)
         if (.ew_eof(st)) break
         ch <- .ew_peek(st)
         if (ch == ":") {
+            if (!is.na(length))
+                stop("eNewick: duplicate branch length", call. = FALSE)
             length <- .ew_try_length(st)
         } else if (ch == "[") {
-            g <- .ew_try_gamma(st)
-            if (!is.na(g)) gamma <- g
+            a <- .ew_try_annot(st)
+            if (!is.na(a$gamma)) gamma <- a$gamma
+            if (!is.na(a$label)) ann_label <- a$label
         } else break
     }
 
-    if (!is.na(label) && startsWith(label, "#")) {
+    if (startsWith(label, "#")) {
         if (!is.na(parent))
             st$refs[[length(st$refs) + 1L]] <- list(
                 label = label, from = parent,
-                length = length, gamma = gamma)
+                length = length, gamma = gamma,
+                ann_label = ann_label)
         return(NULL)
     }
 
@@ -390,6 +429,9 @@ write_enewick <- function(x, file = "", ...) {
 
     ## hybrid label used consistently for definition and references
     hlab <- stats::setNames(character(n), as.character(ids))
+    ## original label for hybrids whose label is not a valid eNewick
+    ## hybrid identifier (it does not start with '#')
+    hann <- stats::setNames(rep(NA_character_, n), as.character(ids))
     for (i in seq_len(n)) {
         if (is_hybrid[[i]]) {
             l <- lab[[i]]
@@ -397,6 +439,13 @@ write_enewick <- function(x, file = "", ...) {
                 hlab[[as.character(ids[[i]])]] <- l
             } else {
                 hlab[[as.character(ids[[i]])]] <- paste0("#H", ids[[i]])
+                if (!is.na(l) && nzchar(l)) {
+                    if (grepl("[,\\]&]", l)) {
+                        stop("write_enewick(): cannot represent hybrid label '",
+                             l, "' in an eNewick annotation", call. = FALSE)
+                    }
+                    hann[[as.character(ids[[i]])]] <- l
+                }
             }
         }
     }
@@ -414,6 +463,34 @@ write_enewick <- function(x, file = "", ...) {
         if (!is.na(e$gamma))
             s <- paste0(s, "[&gamma=", .ew_number(e$gamma), "]")
         s
+    }
+
+    .ew_quote <- function(label) {
+        if (length(label) != 1L || is.na(label) || !nzchar(label))
+            return("")
+        if (grepl("[^A-Za-z0-9_.-]", label)) {
+            paste0("'", gsub("'", "''", label, fixed = TRUE), "'")
+        } else {
+            label
+        }
+    }
+
+    .ew_hybrid_label <- function(i) {
+        id <- as.character(ids[[i]])
+        s <- hlab[[id]]
+        if (!is.na(hann[[id]]))
+            s <- paste0(s, "[&label=", hann[[id]], "]")
+        s
+    }
+
+    .ew_node_label <- function(i) {
+        if (is_hybrid[[i]]) {
+            .ew_hybrid_label(i)
+        } else if (!is.na(lab[[i]]) && nzchar(lab[[i]])) {
+            .ew_quote(lab[[i]])
+        } else {
+            ""
+        }
     }
 
     ## choose the major incoming edge for each hybrid node
@@ -441,7 +518,7 @@ write_enewick <- function(x, file = "", ...) {
                 cidx <- which(ids == child)[1L]
                 if (edges$edge_type[eidx] == "hybrid_minor") {
                     ## minor reference leaf
-                    s <- paste0(hlab[[as.character(child)]],
+                    s <- paste0(.ew_node_label(cidx),
                                 .ew_edge_suffix(eidx))
                     kids[[length(kids) + 1L]] <- s
                 } else {
@@ -454,15 +531,17 @@ write_enewick <- function(x, file = "", ...) {
         suffix <- .ew_edge_suffix(incoming_edge)
         if (length(kids)) {
             body <- paste0("(", paste(unlist(kids), collapse = ","), ")")
-            if (is_hybrid[[i]])
-                body <- paste0(body, hlab[[as.character(v)]])
-            else if (!is.na(lab[[i]]) && nzchar(lab[[i]]))
-                body <- paste0(body, lab[[i]])
+            body <- paste0(body, .ew_node_label(i))
             return(paste0(body, suffix))
         }
         ## leaf
-        label <- if (!is.na(lab[[i]]) && nzchar(lab[[i]])) lab[[i]]
-                 else as.character(v)
+        label <- if (is_hybrid[[i]]) {
+            .ew_hybrid_label(i)
+        } else if (!is.na(lab[[i]]) && nzchar(lab[[i]])) {
+            .ew_quote(lab[[i]])
+        } else {
+            as.character(v)
+        }
         paste0(label, suffix)
     }
 
